@@ -15,6 +15,10 @@ for(const p of pages){
   if(!id)continue;
   // The page must load or contain the cloud saving code, or nothing it does reaches the server.
   if(!/MonthlyCloud\s*=|shared\/cloud-client\.js/.test(html)||!/MonthlyCloud\.call\('submit'|shared\/exam-cloud\.js/.test(html))problems.push(rel+': has exam id '+id+' but no cloud saving code, so students\' work is never sent.');
+  // Every month's Primary Step 2 and ITP page, from November 2026 on, must keep the retake layout: retakes before or after
+  // Submit All, the retake shown under its section, and Request a Retake near the sections (copy the cloud script from the
+  // latest month's page). Saved revisions of older pages are left as they were.
+  if(/^(primary-step2|itp)-[a-z]+-\d{4}$/.test(id)&&!rel.includes('revisions/')&&!(/retake-reopen/.test(html)&&/sectionRetake/.test(html)&&/sendNow\.after\(requestBox\)/.test(html)))problems.push(rel+': missing the retake layout (retake before Submit All, retake under its section, Request a Retake near the sections). Copy the cloud script block from the latest month\'s page of the same level.');
   if(!ids.has(id))ids.set(id,[]);ids.get(id).push(rel);
 }
 for(const [id,where] of ids){
