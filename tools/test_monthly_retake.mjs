@@ -44,6 +44,7 @@ async function fetchMock(url,options={}){
  if(method==='GET')return reply(structuredClone(u.searchParams.get('order')==='created_at.desc'?rows.map((r,i)=>[r,i]).sort((a,b)=>String(b[0].created_at).localeCompare(String(a[0].created_at))||b[1]-a[1]).map(x=>x[0]):rows));
  if(method==='POST'){const row={...(table===tables.monthly_exam_attempts?{id:uuid(),status:'draft',created_at:new Date().toISOString()}:table===tables.monthly_retake_requests?{id:uuid(),created_at:new Date().toISOString(),approved_at:null}:{}),...JSON.parse(options.body)};table.push(row);return reply([structuredClone(row)]);}
  if(method==='PATCH'){const patch=JSON.parse(options.body);for(const r of rows){Object.assign(r,patch);if(patch.status==='submitted')r.submitted_at=new Date().toISOString();}return reply(structuredClone(rows));}
+ if(method==='DELETE'){for(const r of rows)table.splice(table.indexOf(r),1);return reply(structuredClone(rows));}
  throw Error('Unexpected method '+method);
 }
 let handler;
@@ -183,6 +184,26 @@ const together=tables.monthly_ai_reports.find(x=>x.attempt_id===draft);assert(!t
 // After Submit All the same test can still ask for a retake the usual way.
 assert.equal((await call({action:'retake-request-status',attemptId:draft})).value.draft,false);
 console.log('Retake before Submit All: only finished sections can be asked for, the approved code reopens the section once in the same test, and the test is marked together when submitted.');
+// The teacher can reject a waiting request (the student's page is told, and may ask again) or delete requests.
+r=await call({action:'retake-request',attemptId:draft,section:'speaking',tasks:['speaking-2']});assert.equal(r.value.status,'pending');
+r=await call({action:'retake-requests',teacherSecret:'correct horse battery'},'teacherDevice');const toReject=r.value.requests.find(q=>q.test.id===draft).id;
+assert.equal((await call({action:'retake-reject',teacherSecret:'wrong',requestId:toReject},'teacherDevice')).status,403);
+assert.equal((await call({action:'retake-reject',teacherSecret:'correct horse battery',requestId:toReject},'teacherDevice')).status,200);
+assert.equal((await call({action:'retake-reject',teacherSecret:'correct horse battery',requestId:toReject},'teacherDevice')).status,404,'rejected once');
+assert(!(await call({action:'retake-requests',teacherSecret:'correct horse battery'},'teacherDevice')).value.requests.some(q=>q.id===toReject),'a rejected request leaves the list');
+assert.equal((await call({action:'retake-approve',teacherSecret:'correct horse battery',requestId:toReject,section:'speaking'},'teacherDevice')).status,404,'a rejected request cannot be approved');
+r=await call({action:'retake-request-status',attemptId:draft});assert.equal(r.value.status,'none');assert.equal(r.value.rejected.asked,'Speaking ('+cat.tasks.find(t=>t.id==='speaking-2').title+')');
+r=await call({action:'retake-request',attemptId:draft,section:'speaking',tasks:['speaking-3']});assert.equal(r.value.status,'pending','after a rejection the student can ask again');
+const r2=await call({action:'retake-request',attemptId:original,section:'speaking',tasks:['speaking-1']});assert.equal(r2.value.status,'pending');
+r=await call({action:'retake-requests',teacherSecret:'correct horse battery'},'teacherDevice');const waiting=r.value.requests.map(q=>q.id);assert(waiting.length>=2);
+assert.equal((await call({action:'retake-delete',teacherSecret:'wrong',requestIds:waiting},'teacherDevice')).status,403);
+assert.equal((await call({action:'retake-delete',teacherSecret:'correct horse battery',requestIds:['nope']},'teacherDevice')).status,400);
+const approvedRows=tables.monthly_retake_requests.filter(q=>q.approved_at).length;
+r=await call({action:'retake-delete',teacherSecret:'correct horse battery',requestIds:[...waiting,tables.monthly_retake_requests.find(q=>q.approved_at).id]},'teacherDevice');assert.equal(r.value.deleted,waiting.length,'approved requests are never deleted');
+assert.equal(tables.monthly_retake_requests.filter(q=>q.approved_at).length,approvedRows);
+assert.equal((await call({action:'retake-requests',teacherSecret:'correct horse battery'},'teacherDevice')).value.requests.length,0);
+assert.equal((await call({action:'retake-request-status',attemptId:draft})).value.status,'none','after a delete the student may ask again');
+console.log('Teacher can reject (the student is told) or delete waiting requests; approved requests are kept.');
 // A later month needs no code change for the junior rubric: its catalog's rubrics say so.
 assert(isJunior('itp-november-2026',{tasks:[]}));assert(isJunior('itp-december-2026',{tasks:[{rubric:'juniorNarration'}]}));assert(!isJunior('itp-december-2026',{tasks:[{rubric:'speaking'}]}));
 console.log('Section retake: teacher password, one-time code bound to one computer and section, section-only marking, merge into the original report and re-email all pass.');

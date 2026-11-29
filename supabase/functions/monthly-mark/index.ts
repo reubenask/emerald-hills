@@ -454,6 +454,8 @@ Deno.serve(async (req:Request) => {
       // A request whose retake was submitted is finished; the student may ask again.
       if(req?.retake_code&&(await db('monthly_retakes?code_hash=eq.'+await sha256(req.retake_code)+'&select=used_at'))[0]?.used_at)req=null;
       const catalog=await catalogFor(attempt.exam_id,attempt.exam_version);
+      // A request the teacher rejected is finished too: the page says so, and the student may ask again.
+      let rejected:any=null;if(req?.rejected_at){rejected={asked:requestedText(catalog,req)};req=null;}
       // The student says which section (and, for writing and speaking, which tasks) went wrong; the teacher can still change it.
       if(!req&&body.action==='retake-request'){
         const sec=catalog.sections.find((x:any)=>x.id===body.section);
@@ -465,14 +467,14 @@ Deno.serve(async (req:Request) => {
         if(sectionTasks.length&&!tasks.length)throw new PublicError('Tick at least one task to retake.');
         req=(await db('monthly_retake_requests','POST',{attempt_id:attempt.id,student_id:user.id,requested_section:sec.id,requested_tasks:tasks.length&&tasks.length<sectionTasks.length?tasks:null,request_code:Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>CODE_CHARS[b%32]).join('')}))[0];
       }
-      if(!req)return json({status:'none',draft,sections:catalog.sections.filter((x:any)=>finished(x.id)).map((x:any)=>({id:x.id,title:x.title})),tasks:catalog.tasks.filter((t:any)=>finished(t.section)).map((t:any)=>({id:t.id,title:t.title,section:t.section}))});
+      if(!req)return json({status:'none',draft,rejected,sections:catalog.sections.filter((x:any)=>finished(x.id)).map((x:any)=>({id:x.id,title:x.title})),tasks:catalog.tasks.filter((t:any)=>finished(t.section)).map((t:any)=>({id:t.id,title:t.title,section:t.section}))});
       if(!req.approved_at)return json({status:'pending',draft,requestCode:req.request_code,asked:requestedText(catalog,req)});
       return json({status:'approved',draft,requestCode:req.request_code,code:req.retake_code,exam:attempt.exam_id,section:req.section,sectionTitle:catalog.sections.find((s:any)=>s.id===req.section)?.title||req.section});
     }
     // Teacher: waiting requests, and approving one (which creates a retake code only that student's computer can use).
     if(body.action==='retake-requests') {
       await teacherCheck(body.teacherSecret);
-      const reqs=await db('monthly_retake_requests?approved_at=is.null&created_at=gte.'+new Date(Date.now()-REQUEST_HOURS*3600000).toISOString()+'&order=created_at.desc&limit=30&select=id,attempt_id,request_code,created_at,requested_section,requested_tasks');
+      const reqs=await db('monthly_retake_requests?approved_at=is.null&rejected_at=is.null&created_at=gte.'+new Date(Date.now()-REQUEST_HOURS*3600000).toISOString()+'&order=created_at.desc&limit=30&select=id,attempt_id,request_code,created_at,requested_section,requested_tasks');
       const rows=reqs.length?await db('monthly_exam_attempts?id=in.('+reqs.map((r:any)=>r.attempt_id).join(',')+')&select=id,exam_id,exam_version,status,student_name,class_name,submitted_at,response_state->student->>date'):[];
       const tests=await describeTests(rows);
       return json({requests:reqs.map((r:any)=>({id:r.id,requestCode:r.request_code,requestedAt:r.created_at,section:r.requested_section,tasks:r.requested_tasks,test:tests.find((t:any)=>t.id===r.attempt_id)})).filter((r:any)=>r.test),...await retakeChoices(rows)});
@@ -480,11 +482,27 @@ Deno.serve(async (req:Request) => {
     if(body.action==='retake-approve') {
       await teacherCheck(body.teacherSecret);
       if(!/^[0-9a-f-]{36}$/i.test(body.requestId||''))throw new PublicError('Invalid request.');
-      const req=(await db('monthly_retake_requests?id=eq.'+body.requestId+'&approved_at=is.null&select=*'))[0];
-      if(!req)throw new PublicError('This request was already approved or has expired.',404);
+      const req=(await db('monthly_retake_requests?id=eq.'+body.requestId+'&approved_at=is.null&rejected_at=is.null&select=*'))[0];
+      if(!req)throw new PublicError('This request was already approved, rejected or deleted, or has expired.',404);
       const made=await createRetake(req.attempt_id,body.section,body.tasks,req.student_id);
       await db('monthly_retake_requests?id=eq.'+req.id,'PATCH',{approved_at:new Date().toISOString(),retake_code:made.code,section:made.section});
       const {code,...shown}=made;return json(shown);
+    }
+    // Teacher: reject a waiting request (the student's page says it was not approved, and they may ask again),
+    // or delete waiting requests outright, so old and duplicate ones do not pile up. Approved requests are kept.
+    if(body.action==='retake-reject') {
+      await teacherCheck(body.teacherSecret);
+      if(!/^[0-9a-f-]{36}$/i.test(body.requestId||''))throw new PublicError('Invalid request.');
+      const done=await db('monthly_retake_requests?id=eq.'+body.requestId+'&approved_at=is.null&rejected_at=is.null','PATCH',{rejected_at:new Date().toISOString()});
+      if(!done.length)throw new PublicError('This request was already approved, rejected or deleted.',404);
+      return json({rejected:true});
+    }
+    if(body.action==='retake-delete') {
+      await teacherCheck(body.teacherSecret);
+      const ids=Array.isArray(body.requestIds)?[...new Set(body.requestIds.map(String))]:[];
+      if(!ids.length||ids.length>100||ids.some(id=>!/^[0-9a-f-]{36}$/i.test(id)))throw new PublicError('Choose the requests to delete.');
+      const gone=await db('monthly_retake_requests?id=in.('+ids.join(',')+')&approved_at=is.null','DELETE');
+      return json({deleted:(gone||[]).length});
     }
     // Student, before Submit All: an approved code reopens the finished section in the same unfinished test.
     // The code is spent here, so it reopens the section once; the whole test is then submitted and marked together.

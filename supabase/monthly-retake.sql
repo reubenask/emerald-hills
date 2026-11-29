@@ -36,4 +36,6 @@ revoke all on public.monthly_retake_requests from public, anon, authenticated;
 -- What the student asked to retake when requesting (empty tasks: the whole section).
 alter table public.monthly_retake_requests add column if not exists requested_section text;
 alter table public.monthly_retake_requests add column if not exists requested_tasks text[];
+-- The teacher can reject a waiting request (the student's page then says so) or delete it.
+alter table public.monthly_retake_requests add column if not exists rejected_at timestamptz;
 commit;
