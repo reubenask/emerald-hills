@@ -111,6 +111,7 @@ try{
  await until(async()=>/Show this code to your teacher: [A-Z2-9]{6}/.test(await box.locator('p[role=status]').textContent()),'a request code');
  const requestCode=(await box.locator('p[role=status]').textContent()).match(/teacher: ([A-Z2-9]{6})/)[1];
  await p.screenshot({path:path.join(shots,'2-itp-request-code.png')});
+ assert.match(await p.locator('#sectionRetake').textContent(),/Speaking Retake.*Waiting for your teacher/,'a waiting request shows under its section');
 
  const t=teacher.page;await t.goto(site+'retake.html');
  await t.fill('#secret','correct horse battery');await t.click('#requests');
@@ -127,13 +128,18 @@ try{
  await p.evaluate(()=>NovemberCloudConnect.checkRequest(true));
  await until(async()=>(await box.locator('button.btn-outline').textContent())==='Start Retake','Start Retake');
  assert.match(await box.locator('p[role=status]').textContent(),/submit everything together with Submit All/);
+ // The approved retake also sits right under its section card, with its own Start Retake button.
+ const under=await p.evaluate(()=>{const b=document.getElementById('sectionRetake');return b&&{title:b.querySelector('strong').textContent,after:b.previousElementSibling?.querySelector('strong')?.textContent,button:b.querySelector('button')?.textContent};});
+ assert.deepEqual(under,{title:'Speaking Retake',after:'Speaking',button:'Start Retake'});
+ await p.locator('#sectionRetake').scrollIntoViewIfNeeded();
  await p.screenshot({path:path.join(shots,'4-itp-approved-start-retake.png')});
- await box.locator('button.btn-outline').click();
+ await p.click('#sectionRetake button');
  await until(()=>p.evaluate(()=>state.sections.speaking.submitted===false),'the reopened section');
  const after=await p.evaluate(()=>({sections:Object.fromEntries(Object.entries(state.sections).map(([k,v])=>[k,v.submitted])),view:state.view,pages:pageIndices(CONFIG.find(c=>c.id==='speaking')),reopen:state.reopen,final:state.final}));
  assert.equal(after.view,'speaking');assert.deepEqual(after.pages,[1],'only Task 2 opens');assert.deepEqual(after.reopen.allowed.speaking,[2]);
  assert.equal(after.sections.vocabulary,true,'other sections stay submitted');assert.equal(after.sections.writing,false);
  await p.screenshot({path:path.join(shots,'5-itp-speaking-reopened.png')});
+ await p.evaluate(()=>overview());assert.match(await p.locator('#sectionRetake').textContent(),/Speaking Retake.*retake open/);await p.locator('#sectionRetake').scrollIntoViewIfNeeded();await p.screenshot({path:path.join(shots,'5b-itp-retake-open-under-section.png')});
  await until(()=>attemptsOf('itpStudent')[0].response_state.submitted.speaking===false,'the reopened section saved to the server');
  assert.equal(attemptsOf('itpStudent').length,1,'still one test, not a separate retake test');
  assert.equal(tables.monthly_retakes.at(-1).used_at!=null,true,'the code is used once');
@@ -147,6 +153,10 @@ try{
  // After Submit All the request box offers the usual retake again, with every section.
  await p.evaluate(()=>NovemberCloudConnect.checkRequest(true));
  await until(async()=>(await box.locator('input[name="retakeSection"]').count())===all.length,'after Submit All, every section can be asked for');
+ // After Submit All the request box sits above the results, right under the section cards and Submit All.
+ const order=await p.evaluate(()=>{const b=document.getElementById('retakeRequest').getBoundingClientRect().top,r=document.getElementById('finalResults').getBoundingClientRect().top,c=document.getElementById('sectionList').getBoundingClientRect().bottom;return {aboveResults:b<r,belowCards:b>c};});
+ assert.deepEqual(order,{aboveResults:true,belowCards:true});
+ await p.evaluate(()=>overview());await p.locator('#retakeRequest').scrollIntoViewIfNeeded();await p.screenshot({path:path.join(shots,'7-itp-after-submit-all-request-near-sections.png')});
  assert.deepEqual(student.errors,[],'no page errors on ITP');
  console.log('ITP November: retake requested before Submit All, approved on the teacher page, reopened in the same test, then submitted together.');
 

@@ -120,7 +120,7 @@ async function stopRecording(){if(active&&active.rec.state!=='inactive'){active.
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
 function dataURL(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});}
 async function bundle(){await storageReady;return {state,clips:await Promise.all([...memoryClips].map(async([id,blob])=>({id,data:await dataURL(blob)})))};}
-async function downloadSaved(){if(busy()){alert('Stop recording before downloading.');return;}save();const copy=document.documentElement.cloneNode(true);copy.querySelectorAll('#novemberCloudNotice,#novemberCloudSendStatus,#retakeRequest').forEach(el=>el.remove());copy.querySelector('#embedded-save').textContent=JSON.stringify(await bundle()).replace(/</g,'\\u003c');download(new Blob(['<!DOCTYPE html>\n'+copy.outerHTML],{type:'text/html'}),EXAM_META.file+' - Saved.html');}
+async function downloadSaved(){if(busy()){alert('Stop recording before downloading.');return;}save();const copy=document.documentElement.cloneNode(true);copy.querySelectorAll('#novemberCloudNotice,#novemberCloudSendStatus,#retakeRequest,#sectionRetake').forEach(el=>el.remove());copy.querySelector('#embedded-save').textContent=JSON.stringify(await bundle()).replace(/</g,'\\u003c');download(new Blob(['<!DOCTYPE html>\n'+copy.outerHTML],{type:'text/html'}),EXAM_META.file+' - Saved.html');}
 const safe=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 function summaryHTML(){if(RETAKE){const s=CONFIG.find(c=>c.id===RETAKE.section),g=grade(s.id),objective=!RETAKE.allowed&&g;return '<h3>November iBT - '+safe(s.title)+' Retake Submitted</h3><p>Only the authorised section or tasks are being marked. All other marks remain in the original report.</p><p>'+ (objective?'Available objective score: '+g.score+' / '+g.total:'AI-assisted feedback is pending.')+'</p>';}const v=grade('vocabulary'),r=grade('reading'),w=grade('writing');return '<h3>November Test 2026 · Report Card</h3><p>'+safe(state.student.name)+' / '+safe(state.student.className)+' / '+safe(state.student.date)+'</p>'+[['Vocabulary',v.score+' / '+v.total],['Reading',r.score+' / '+r.total],['Writing Task 1 - Build a Sentence',w.score+' / '+w.total],['Writing Task 2 - Email','Pending teacher review'],['Writing Task 3 - Academic Discussion','Pending teacher review'],['Speaking','Pending teacher review']].map(([title,value])=>'<div class="summary-row"><strong>'+title+'</strong>: '+value+'</div>').join('')+'<p>Automatically marked subtotal: <strong id="subtotal">'+(v.score+r.score+w.score)+' / 90</strong></p><p>These are classroom raw scores, not official TOEFL scaled scores. Speaking and extended writing remain pending teacher review.</p>';}
 function renderResult(){$('finalResults').innerHTML=summaryHTML()+'<div class="report-actions"><button class="btn btn-primary" onclick="showDetails()">View Details</button><button class="btn btn-gold" onclick="downloadReport()">Download Report Card</button><button class="btn btn-outline" onclick="printReport()">Print / Save as PDF</button></div><div id="details" hidden></div>';}
@@ -345,8 +345,9 @@ window.MONTHLY_CLOUD_CONFIG = {url:'https://vknfagvmdirmpgtjlhjr.supabase.co',pu
   const requestBox = document.createElement('div'); requestBox.hidden = true; requestBox.className='no-print';requestBox.id='retakeRequest';requestBox.style.cssText = 'margin-top:20px;padding-top:16px;border-top:1px solid #d8d2c4';
   requestBox.innerHTML = '<h3 style="margin:0 0 8px">Request a Retake</h3><p role="status"></p><div></div><button type="button" class="btn btn-outline"></button>';
   const requestStatus = requestBox.querySelector('p'), requestChoices = requestBox.querySelector('div'), requestButton = requestBox.querySelector('button');
-  // Sits under Submit All & View Results (and the results that appear there).
-  if (!retake && exam !== 'ibt') (document.querySelector('#finalResults') || sendStatus).after(requestBox);
+  // Sits right under the section cards and Submit All & View Results, above the results, so nobody has to scroll past
+  // the whole report to find it (Reuben, Nov 29 2026).
+  if (!retake && exam !== 'ibt') sendNow.after(requestBox);
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tickRow = (type, name, value, text, checked) => '<label style="display:flex;gap:10px;align-items:center;margin:6px 0;font:inherit;text-transform:none;letter-spacing:normal"><input type="' + type + '" name="' + name + '" value="' + esc(value) + '"' + (checked ? ' checked' : '') + ' style="width:auto;margin:0"> ' + esc(text) + '</label>';
   // The student ticks one section; writing and speaking also list their tasks, all ticked to start with.
@@ -361,12 +362,36 @@ window.MONTHLY_CLOUD_CONFIG = {url:'https://vknfagvmdirmpgtjlhjr.supabase.co',pu
     requestButton.disabled = true;
   }
   function showRequest(r) {
+    shownRequest = r; placeRetakeCard();
     requestChoices.innerHTML = ''; requestButton.disabled = false;
-    if (r.status === 'approved') { requestStatus.textContent = 'Your teacher approved a retake of ' + r.sectionTitle + '.' + (r.draft ? ' Press Start Retake to do it again now. Your other sections stay as they are, and you submit everything together with Submit All.' : ''); requestButton.hidden = false; requestButton.textContent = 'Start Retake'; requestButton.onclick = () => { if (r.draft) { reopen(r); return; } location.href = location.pathname + '?retake=' + encodeURIComponent(r.code) + '&section=' + encodeURIComponent(r.section); }; }
+    if (r.status === 'approved') { requestStatus.textContent = 'Your teacher approved a retake of ' + r.sectionTitle + '.' + (r.draft ? ' Press Start Retake to do it again now. Your other sections stay as they are, and you submit everything together with Submit All.' : ''); requestButton.hidden = false; requestButton.textContent = 'Start Retake'; requestButton.onclick = () => startRetake(r); }
     else if (r.status === 'pending') { requestStatus.textContent = 'Retake requested' + (r.asked ? ' for ' + r.asked : '') + '. Show this code to your teacher: ' + r.requestCode + '. This page updates when your teacher approves it, or press Check Approval.'; requestButton.hidden = false; requestButton.textContent = 'Check Approval'; requestButton.onclick = () => checkRequest(true); }
     else if (r.draft && !r.sections.length) { requestStatus.textContent = reopenNote() + 'If a machine, microphone or sound problem spoils part of your test, you can ask your teacher for a retake here once you have submitted that section, before or after Submit All.'; requestButton.hidden = false; requestButton.textContent = 'Request a Retake'; requestButton.disabled = true; }
     else { requestStatus.textContent = reopenNote() + (r.draft ? 'If a machine, microphone or sound problem spoiled a section you have already submitted, choose it and ask your teacher for a retake. You can ask now, before Submit All, or after it.' : 'If a machine, microphone or sound problem spoiled part of your test, choose that part and ask your teacher for a retake.'); requestButton.hidden = false; requestButton.textContent = 'Request a Retake'; requestButton.onclick = askRetake; showChoices(r); }
   }
+  function startRetake(r) { if (r.draft) { reopen(r); return; } location.href = location.pathname + '?retake=' + encodeURIComponent(r.code) + '&section=' + encodeURIComponent(r.section); }
+  // Reuben (Nov 29 2026): show the retake right under its section on the overview, e.g. "Vocabulary Retake" under Vocabulary,
+  // so it is easy to find: waiting for the teacher, approved (with Start Retake), or open and not yet submitted again.
+  let shownRequest = null;
+  function placeRetakeCard() {
+    document.getElementById('sectionRetake')?.remove();
+    const list = document.getElementById('sectionList'); if (retake || !list) return;
+    const r = shownRequest, o = state.reopen, open = o && state.sections[o.section] && !state.sections[o.section].submitted && !state.final;
+    let id, title, text, button;
+    if (open) { id = o.section; text = (o.allowed ? o.allowed.tasks.join(', ') + ': ' : '') + 'retake open. Do it again and submit the section, then press Submit All when every section is done.'; }
+    else if (r?.status === 'approved') { id = r.section; text = 'Approved by your teacher.' + (r.draft ? ' Your other sections stay as they are.' : ''); button = 'Start Retake'; }
+    else if (r?.status === 'pending') { id = CONFIG.find(c => r.asked && (r.asked === c.title || r.asked.startsWith(c.title + ' (')))?.id; text = 'Requested' + (r.asked && r.asked.includes('(') ? ' for ' + r.asked.slice(r.asked.indexOf('(') + 1, -1) : '') + '. Waiting for your teacher. Show them this code: ' + r.requestCode + '.'; }
+    const at = CONFIG.findIndex(c => c.id === id), card = list.children[at]; if (at < 0 || !card) return;
+    title = CONFIG[at].title + ' Retake';
+    const box = document.createElement('div'); box.id = 'sectionRetake'; box.className = 'no-print'; box.setAttribute('role', 'status');
+    box.style.cssText = 'grid-column:1/-1;border:2px solid #b8962e;border-radius:12px;padding:14px 18px;background:#fbf6e6;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap';
+    box.innerHTML = '<div><strong>' + esc(title) + '</strong><div style="font-size:.95em;margin-top:2px">' + esc(text) + '</div></div>' + (button ? '<button type="button" class="btn btn-primary">' + button + '</button>' : '');
+    if (button) box.querySelector('button').onclick = e => { e.currentTarget.disabled = true; startRetake(r); };
+    // Under the section: right after its card, across the whole row.
+    card.after(box);
+    if (open) { const small = card.querySelector('small'); if (small) small.textContent = 'Retake open'; }
+  }
+  { const pageRender = render; window.render = function (...args) { const out = pageRender.apply(this, args); try { placeRetakeCard(); } catch {} return out; }; }
   // While a reopened section is not yet submitted again, say what to do.
   function reopenNote() { const o = state.reopen; return o && state.sections[o.section] && !state.sections[o.section].submitted && !state.final ? 'Retake open: ' + (CONFIG.find(c => c.id === o.section)?.title || o.section) + (o.allowed ? ' (' + o.allowed.tasks.join(', ') + ')' : '') + '. Do it again and submit the section, then press Submit All when every section is done. ' : ''; }
   // Before Submit All: the approved section reopens in this same test. Its answers are cleared (only the approved tasks'
