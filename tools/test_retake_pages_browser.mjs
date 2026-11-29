@@ -45,6 +45,7 @@ async function fetchMock(url,options={}){
  if(method==='GET')return reply(structuredClone(u.searchParams.get('order')==='created_at.desc'?rows.map((r,i)=>[r,i]).sort((a,b)=>String(b[0].created_at).localeCompare(String(a[0].created_at))||b[1]-a[1]).map(x=>x[0]):rows));
  if(method==='POST'){const row={...(table===tables.monthly_exam_attempts?{id:uuid(),status:'draft',created_at:new Date().toISOString()}:table===tables.monthly_retake_requests?{id:uuid(),created_at:new Date().toISOString(),approved_at:null}:{}),...JSON.parse(options.body)};table.push(row);return reply([structuredClone(row)]);}
  if(method==='PATCH'){const patch=JSON.parse(options.body);for(const r of rows){Object.assign(r,patch);if(patch.status==='submitted')r.submitted_at=new Date().toISOString();}return reply(structuredClone(rows));}
+ if(method==='DELETE'){for(const r of rows)table.splice(table.indexOf(r),1);return reply(structuredClone(rows));}
  throw Error('Unexpected method '+method);
 }
 let handler;
@@ -157,6 +158,20 @@ try{
  const order=await p.evaluate(()=>{const b=document.getElementById('retakeRequest').getBoundingClientRect().top,r=document.getElementById('finalResults').getBoundingClientRect().top,c=document.getElementById('sectionList').getBoundingClientRect().bottom;return {aboveResults:b<r,belowCards:b>c};});
  assert.deepEqual(order,{aboveResults:true,belowCards:true});
  await p.evaluate(()=>overview());await p.locator('#retakeRequest').scrollIntoViewIfNeeded();await p.screenshot({path:path.join(shots,'7-itp-after-submit-all-request-near-sections.png')});
+ // Reject: the teacher rejects a request and the student's page says so; Delete takes requests off the list.
+ await box.locator('input[value="writing"]').check();await box.locator('button.btn-outline').click();
+ await until(async()=>/Show this code/.test(await box.locator('p[role=status]').textContent()),'a writing request');
+ await t.click('#requests');await until(async()=>(await t.locator('#requestList .req').count())===1,'one waiting request');
+ await t.screenshot({path:path.join(shots,'8-teacher-reject-delete.png'),fullPage:true});
+ await t.click('#requestList [data-act="reject"]');await until(async()=>/Request rejected/.test(await t.locator('#requestStatus').textContent()),'reject');
+ assert.equal(await t.locator('#requestList .req').count(),0);
+ await p.evaluate(()=>NovemberCloudConnect.checkRequest(true));
+ await until(async()=>/did not approve the retake of Writing/.test(await box.locator('p[role=status]').textContent()),'the student is told');
+ await box.locator('input[value="writing"]').check();await box.locator('button.btn-outline').click();
+ await until(async()=>/Show this code/.test(await box.locator('p[role=status]').textContent()),'asking again after a rejection');
+ await t.click('#requests');await until(async()=>(await t.locator('#requestList .req').count())===1,'the new request');
+ await t.click('#requestList [data-act="delete"]');await until(async()=>/1 request deleted/.test(await t.locator('#requestStatus').textContent()),'delete');
+ await t.click('#requests');await until(async()=>/No waiting requests/.test(await t.locator('#requestStatus').textContent()),'an empty list after delete');
  assert.deepEqual(student.errors,[],'no page errors on ITP');
  console.log('ITP November: retake requested before Submit All, approved on the teacher page, reopened in the same test, then submitted together.');
 
