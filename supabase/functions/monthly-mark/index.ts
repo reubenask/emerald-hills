@@ -27,7 +27,8 @@ async function owned(id: string, user: string) {
   return rows[0];
 }
 // Section retakes: the teacher creates a one-time code for one section of a submitted test (Primary Step 2 and ITP pages).
-const RETAKE_EXAMS=['primary-step2','itp'], CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// iBT (Nov 29 2026): whole sections only, and only by the teacher's code and link (the iBT page has no request box).
+const RETAKE_EXAMS=['primary-step2','itp','ibt'], CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const cleanCode=(c:any)=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,20);
 async function sha256(t:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),b=>b.toString(16).padStart(2,'0')).join('');}
 // The teacher password (RETAKE_TEACHER_SECRET); a wrong one waits before answering, to slow guessing.
@@ -85,13 +86,13 @@ async function createRetake(attemptId:any, section:any, chosen:any, forStudent:s
   if(!/^[0-9a-f-]{36}$/i.test(attemptId||''))throw new PublicError('Invalid attempt.');
   const orig=(await db('monthly_exam_attempts?id=eq.'+attemptId+'&select=id,exam_id,exam_version,student_name,class_name,status,response_state'))[0];
   if(!orig||!(orig.status==='submitted'||(forStudent&&orig.status==='draft')))throw new PublicError('Submitted test not found.',404);
-  if(!RETAKE_EXAMS.includes(levelOf(orig.exam_id)))throw new PublicError('Section retakes are available for Primary Step 2 and ITP only.');
+  if(!RETAKE_EXAMS.includes(levelOf(orig.exam_id)))throw new PublicError('Section retakes are not available for this test.');
   const catalog=await catalogFor(orig.exam_id,orig.exam_version), sec=catalog.sections.find((s:any)=>s.id===section);
   if(!sec)throw new PublicError('Choose the section to retake.');
   if(orig.status==='draft'&&orig.response_state?.submitted?.[sec.id]!==true)throw new PublicError('The student has not submitted that section yet, so there is nothing to retake: they can still change it themselves.');
   // Writing and speaking may retake chosen tasks only; every other section is retaken whole.
   const sectionTasks=catalog.tasks.filter((t:any)=>t.section===sec.id).map((t:any)=>t.id);
-  const tasks=Array.isArray(chosen)?[...new Set(chosen.map(String))]:[];
+  const tasks=levelOf(orig.exam_id)==='ibt'?[]:Array.isArray(chosen)?[...new Set(chosen.map(String))]:[];
   if(tasks.some(t=>!sectionTasks.includes(t)))throw new PublicError('Choose tasks from the selected section.');
   const only=tasks.length&&tasks.length<sectionTasks.length?tasks:null;
   const code=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>CODE_CHARS[b%32]).join(''), expires=new Date(Date.now()+REQUEST_HOURS*3600000).toISOString();
@@ -449,7 +450,7 @@ Deno.serve(async (req:Request) => {
       const attempt=await owned(body.attemptId,user.id);
       if(attempt.status!=='submitted'&&attempt.status!=='draft')throw new PublicError('This test cannot be retaken.');
       const draft=attempt.status==='draft', finished=(id:string)=>!draft||attempt.response_state?.submitted?.[id]===true;
-      if(!RETAKE_EXAMS.includes(levelOf(attempt.exam_id)))throw new PublicError('Retakes are available for Primary Step 2 and ITP only.');
+      if(!RETAKE_EXAMS.includes(levelOf(attempt.exam_id)))throw new PublicError('Retakes are not available for this test.');
       let req=(await db('monthly_retake_requests?attempt_id=eq.'+attempt.id+'&student_id=eq.'+user.id+'&created_at=gte.'+new Date(Date.now()-REQUEST_HOURS*3600000).toISOString()+'&order=created_at.desc&limit=1&select=*'))[0];
       // A request whose retake was submitted is finished; the student may ask again.
       if(req?.retake_code&&(await db('monthly_retakes?code_hash=eq.'+await sha256(req.retake_code)+'&select=used_at'))[0]?.used_at)req=null;
