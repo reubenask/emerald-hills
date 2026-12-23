@@ -95,6 +95,7 @@
 <body>
 <div id="wrap">
   <canvas id="gl"></canvas>
+<p id="wait" style="position:fixed;inset:0;margin:0;display:grid;place-items:center;background:linear-gradient(#8fd0f5,#e8f7e0);color:#17324d;font:700 24px 'Baloo 2',Arial,sans-serif;z-index:999">The squad is getting ready…</p>
   <div id="ui">
     <div id="labels"></div>
     <div id="top" class="hidden">
@@ -124,7 +125,10 @@
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 <script type="module">
 import * as THREE from 'three';
-import { body, loft, std as bstd } from './typing-body.js';
+import { std as bstd } from './typing-body.js';
+import { loadPeople, actor } from './typing-people.js';
+await loadPeople(['cmd-hero', 'cmd-sol']).catch(() => loadPeople(['cmd-hero', 'cmd-sol'])); // one more try if the connection dropped
+document.getElementById('wait').remove();
 import { live, openLive, LIVE } from './typing-live.js';
 
 // Game logic runs in a 400x225 "arena" coordinate space (y down, ground at 180);
@@ -286,15 +290,14 @@ function mesh(geo, mat, x = 0, y = 0, z = 0, shadow = true) {
 // ---------- characters ----------
 const JOINTS = ['spine', 'neck', 'shL', 'elL', 'shR', 'elR', 'hipL', 'knL', 'hipR', 'knR'];
 function buildHuman(o) {
-  const helm = o.head === 'helmet', h = body({ skin: o.skin, top: o.top, pants: o.pants, bare: o.bare, sleeve: 'long', baggy: true, glove: o.glove, boot: o.boot || '#3a2c20', belt: '#3a2c20', bulk: o.bare ? 1.14 : 1.03, hair: helm ? 'helmet' : 'short', hairC: helm ? o.top : '#2a1a10', fierce: true, eye: '#3f6a8a' });
-  const { root, fall, hips, J } = h, S = J.spine, gear = bstd('#5a5f52', .75), metal = bstd('#3b4047', .4, .55), web = bstd('#6b5535', .85), box = (w, hh, d, m, x, y, z, par) => { const b = mesh(new THREE.BoxGeometry(w, hh, d), m, x, y, z); par.add(b); return b; };
+  const lite = new THREE.Color(o.top).lerp(new THREE.Color('#ffffff'), .45).getStyle(), h = o.bare ? actor('cmd-hero', { pants: '#66704a', belt: '#3a2c20', wrap: '#3a2c20', shin: '#4a3526' }) : actor('cmd-sol', { helmet: o.top, army: true, top: lite, pants: o.pants, vest: '#5a5f45', belt: '#3a2c20', shin: '#4a3526' });
+  const { root, fall, hips, J } = h, S = J.chest, gear = bstd('#5a5f52', .75), metal = bstd('#3b4047', .4, .55), web = bstd('#6b5535', .85), box = (w, hh, d, m, x, y, z, par) => { const b = mesh(new THREE.BoxGeometry(w, hh, d), m, x, y, z); par.add(b); return b; };
   if (o.bare) { // ammunition belts, dog tag, wrist wraps
     for (const s of [1]) for (let i = 0; i < 17; i++) { const t = i / 16, x = (.2 - t * .36) * s, y = .53 - t * .47, z = Math.sqrt(Math.max(0, 1 - (x / .27) ** 2)) * (.152 - .02 * Math.abs(t - .3)); const w = box(.05, .034, .02, web, x, y, z, S); w.rotation.z = .92; const c = mesh(new THREE.CapsuleGeometry(.008, .045, 3, 8), bstd('#e0b040', .3, .8), x, y, z + .016); c.rotation.z = -.65; S.add(c); }
-    S.add(mesh(new THREE.CylinderGeometry(.016, .016, .005, 14).rotateX(Math.PI / 2), bstd('#d5dbe0', .3, .9), .0, .37, .163)); for (const k of ['L', 'R']) J['el' + k].add(mesh(loft([[-.17, .03, .03, .03], [-.175, .046, .044, .045], [-.255, .038, .036, .037], [-.26, .03, .03, .03]]), bstd('#c9382c', .85)));
+    S.add(mesh(new THREE.CylinderGeometry(.016, .016, .005, 14).rotateX(Math.PI / 2), bstd('#d5dbe0', .3, .9), .0, .37, .163));
     const band = mesh(new THREE.TorusGeometry(.106, .013, 10, 36), bstd(o.acc, .75), 0, .06, -.002); band.rotation.x = Math.PI / 2 - .12; band.scale.set(.98, 1.12, 1.5); J.face.add(band); const tails = new THREE.Group(); tails.position.set(0, .055, -.13); J.face.add(tails); J.tails = tails; for (const s of [-1, 1]) { const t = mesh(new THREE.PlaneGeometry(.045, .3, 2, 8).rotateX(-Math.PI / 2).translate(0, 0, -.15), bstd(o.acc, .75, 0, { side: THREE.DoubleSide }), s * .02, 0, 0); t.rotation.y = s * .25; tails.add(t); }
-  } else { S.add(mesh(loft([[.1, .13, .1, .1], [.11, .178, .135, .135], [.28, .2, .15, .148], [.42, .232, .158, .155], [.5, .2, .125, .135], [.51, .12, .08, .09]], { seg: 40 }), gear)); for (let i = -1; i < 2; i++) { box(.085, .11, .045, gear, i * .1, .2, .155 - Math.abs(i) * .012, S); box(.087, .03, .05, web, i * .1, .25, .156 - Math.abs(i) * .012, S); } box(.24, .3, .12, web, 0, .33, -.2, S); const strap = mesh(new THREE.TorusGeometry(.094, .006, 6, 24, Math.PI), web, 0, -.02, .015); strap.rotation.set(.2, 0, Math.PI); strap.scale.y = 1.2; J.face.add(strap); if (o.visor) for (const s of [-1, 1]) { const g = mesh(new THREE.SphereGeometry(.034, 18, 12), bstd(o.visor, .1, .2), s * .036, .024, .104); g.scale.set(1.05, .75, .45); J.face.add(g); } }
-  for (const s of [-1, 1]) box(.045, .13, .1, bstd(o.pants, .85), s * .15, -.2, 0, J[s > 0 ? 'hipL' : 'hipR']).position.x = s * .1;
-  const gun = new THREE.Group(); gun.position.set(0, -.34, .02); J.elR.add(gun); // barrel points down the forearm
+  } else { for (let i = -1; i < 2; i++) { box(.085, .11, .045, gear, i * .1, .16, .185 - Math.abs(i) * .014, S); box(.087, .03, .05, web, i * .1, .21, .186 - Math.abs(i) * .014, S); } box(.24, .3, .12, web, 0, .3, -.21, S); if (o.visor) for (const s of [-1, 1]) { const g = mesh(new THREE.SphereGeometry(.03, 18, 12), bstd(o.visor, .1, .2), s * .036, .02, .1); g.scale.set(1.05, .75, .45); J.face.add(g); } }
+  const gun = new THREE.Group(); gun.scale.setScalar(1 / h.k); gun.position.set(0, -J.P.elR.distanceTo(J.P.haR) - .07, .025); J.elR.add(gun); // barrel points down the forearm
   box(.05, .34, .075, metal, 0, -.12, .02, gun); box(.042, .26, .06, bstd('#8a5a36', .6), 0, -.36, .022, gun); for (let i = 0; i < 5; i++) box(.046, .008, .064, metal, 0, -.27 - i * .045, .022, gun); gun.add(mesh(new THREE.CylinderGeometry(.013, .013, .36, 12), metal, 0, -.62, .03)); gun.add(mesh(new THREE.CylinderGeometry(.021, .021, .08, 12), metal, 0, -.8, .03)); const mag = box(.034, .075, .2, metal, 0, -.15, -.1, gun); mag.rotation.x = -.18; box(.036, .06, .12, bstd('#2b2f34', .7), 0, .015, -.05, gun); box(.044, .24, .09, bstd('#8a5a36', .6), 0, .17, .0, gun); box(.018, .12, .03, metal, 0, -.16, .08, gun);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, -.86, .03); gun.add(muzzle); const flash = new THREE.Mesh(new THREE.SphereGeometry(.14, 8, 6), basic('#ffd040', { t: true, add: true })); flash.position.copy(muzzle.position); flash.visible = false; gun.add(flash);
   root.scale.setScalar(o.scale || 1); return { root, fall, hips, J, muzzle, flash, flashT: 0 };
