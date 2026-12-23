@@ -1,56 +1,17 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Super Typer</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-<style>
-  :root { --bg:#111318; --fg:#e8e8e8; --muted:#9aa0aa; --btn:#2a2e37; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:"Press Start 2P", monospace; }
-  body { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:16px; box-sizing:border-box; overflow:hidden; }
-  canvas { display:block; image-rendering:pixelated; border:4px solid #000; box-shadow:0 0 0 2px #333; cursor:text; }
-  .bar { display:flex; gap:12px; align-items:center; font-size:9px; color:var(--muted); flex-wrap:wrap; justify-content:center; line-height:1.6; }
-  button { font:inherit; font-size:9px; color:var(--fg); background:var(--btn); border:2px solid #000; padding:8px 10px; cursor:pointer; }
-  button:hover { background:#3a404c; }
-  #kb { position:fixed; left:0; top:0; width:1px; height:1px; opacity:0; font-size:16px; border:0; padding:0; }
-</style>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
-<canvas id="game"></canvas>
-<div class="bar">
-  <button id="homeBtn">← TYPING CENTRE</button>
-  <button id="musicBtn">MUSIC: ON</button>
-  <button id="sfxBtn">SFX: ON</button>
-  <button id="pauseBtn">PAUSE</button>
-  <span>TYPE TO STOMP · BACKSPACE = SWITCH TARGET · ESC = PAUSE</span>
-</div>
-<input id="kb" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Typing input">
-
-<script>
-(() => {
-// ---------- constants ----------
-const W = 400, H = 225, GROUND = 193, HOME = 60, SCROLL = 40;
-const FONT = '"Press Start 2P", monospace';
-const cv = document.getElementById('game');
-const ctx = cv.getContext('2d');
-const kb = document.getElementById('kb');
-let S = 1;
-
-function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  const cssW = Math.max(200, Math.min(innerWidth - 40, (innerHeight - 110) * W / H));
-  let s = cssW * dpr / W;
-  if (s >= 2) s = Math.floor(s);
-  S = s;
-  cv.width = Math.round(W * s);
-  cv.height = Math.round(H * s);
-  cv.style.width = (cv.width / dpr) + 'px';
-  cv.style.height = (cv.height / dpr) + 'px';
-}
-addEventListener('resize', resize);
-resize();
+<canvas id="gl"></canvas>
+<script type="module">
+import { THREE, $, V, rnd, pick, clamp, lerp, damp, esc, store, makeStage, mat, flat, G, mk, grp, person, pose, Tree, flower, cloud, house, coin, grassTex, starGeo, confetti, puff, fx, stepFx, sfx, SONGS, snd, makeUI, toScreen, placeLabels, wpmOf, accOf, debug, CONF } from './typing-kit.js';
+import { live, openLive, LIVE } from './typing-live.js';
 
 // ---------- words ----------
 const SHORT = `cat dog sun run hop jump coin star pipe fish bird tree rock leaf king cake moon bell drum fire ice wind rain ship boat frog duck bear wolf lion goat hat cap box key map pen cup egg owl bat bee ant yak zip fox jam kite lamp mud nut oak pig quiz rug sky toy van web yes zoo gem hill lake vine wave
@@ -80,7 +41,7 @@ const SENTENCES = [
   'the quick fox jumps over logs', 'never stop typing and keep smiling', 'a little frog sat on a rock',
   'bright stars shine in the sky', 'cats like to nap in the sun', 'dragons guard the golden treasure',
   'every coin you grab adds points', 'friends make every day better', 'go jump on the brown critter',
-  'happy plumbers fix pipes all day', 'if you practice you will improve', 'jump high and land on top',
+  'happy gardeners plant seeds all day', 'if you practice you will improve', 'jump high and land on top',
   'keep calm and type the words', 'lava bubbles under the castle', 'music fills the air with joy',
   'open the door to the castle', 'pizza tastes great after a long day', 'rain falls softly on the hills',
   'slow and steady wins the race', 'turtles hide inside green shells', 'under the sea the fish swim',
@@ -105,828 +66,78 @@ const SENTENCES = [
   'many inventions began as simple ideas', 'zebras live in large groups together',
 ];
 
-// goal = enemies to stomp to clear the stage; speed/interval ramp from start to end of the stage
 const STAGES = [
-  { name: 'WORDS',          goal: 12, speed: [24, 34], interval: [3.2, 2.2], maxW: 3, tempo: 132, wrap: 18,
-    pool: p => { const r = Math.random(); return r < p * .35 ? ACADEMIC : r < p ? MEDIUM : SHORT; } },
-  { name: '3-WORD PHRASES', goal: 8,  speed: [22, 27], interval: [6.5, 5.5], maxW: 2, tempo: 140, wrap: 10,
-    pool: () => PHRASES },
-  { name: 'SENTENCES',      goal: 6,  speed: [15, 18], interval: [2, 2],     maxW: 1, tempo: 148, wrap: 18,
-    pool: () => SENTENCES },
+  { n: 'Sunny Meadow', k: 'Words', goal: 12, sp: [1.1, 1.55], gap: [3.2, 2.2], max: 3, pool: p => { const r = Math.random(); return r < p * .35 ? ACADEMIC : r < p ? MEDIUM : SHORT; } },
+  { n: 'Candy Canyon', k: 'Short phrases', goal: 8, sp: [1, 1.22], gap: [6.5, 5.5], max: 2, pool: () => PHRASES },
+  { n: 'Cloud Castle', k: 'Sentences', goal: 6, sp: [.68, .82], gap: [2, 2], max: 1, pool: () => SENTENCES },
+];
+const LOOK = [
+  { sky: ['#2f93f0', '#d9f5ff'], top: '#6fcf4e', dirt: '#b9794a', lip: '#5bbb3e' }, { sky: ['#ff9ac4', '#fff0d9'], top: '#ff9fc3', dirt: '#a56a52', lip: '#fff3f8' }, { sky: ['#6e8bf2', '#ffe9f2'], top: '#ffffff', dirt: '#a8bdf0', lip: '#e2ebff' },
 ];
 
-// ---------- sprites ----------
-function sprite(rows, pal) {
-  const w = Math.max(...rows.map(r => r.length)), h = rows.length;
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  rows.forEach((r, y) => [...r].forEach((ch, x) => {
-    if (pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); }
-  }));
-  return c;
+// ---------- world ----------
+const S = makeStage({ fov: 34, fog: [45, 120], shadow: 17, sun: [-9, 18, 14] }), { scene, camera } = S, HX = -5.2, SPAN = 44;
+let world = null, tiles = [], props = [], castle = null, stage = 0;
+function lolly(c) { const g = new THREE.Group(); mk(G.cyl(.08, .08, 2.6, 10), mat('#fff'), 0, 1.3, 0, g); const d = mk(G.cyl(.85, .85, .28, 28), mat(c), 0, 2.9, 0, g); d.rotation.x = Math.PI / 2; for (const r of [.62, .36]) mk(G.tor(r, .07), mat('#fff'), 0, 2.9, .15, g); return g; }
+function tower(s = 1) { const g = new THREE.Group(); mk(G.cyl(1.1, 1.25, 4, 20), mat('#f4f0ff'), 0, 2, 0, g); mk(G.cyl(1.35, 1.2, .5, 20), mat('#d8d2f5'), 0, 4.1, 0, g); mk(G.cone(1.45, 2.4, 20), mat('#7b6cf0'), 0, 5.5, 0, g); mk(G.box(.5, .9, .1, .05), mat('#ffd76a', { e: '#ffb300', ei: .3 }), 0, 2.6, 1.12, g); mk(G.box(.05, .8, .05, .02), mat('#fff'), 0, 7, 0, g); mk(G.box(.7, .4, .04, .02), mat('#ff5d73'), .36, 7.2, 0, g); g.scale.setScalar(s); return g; }
+function build(i) {
+  if (world) scene.remove(world); world = grp(scene); tiles = []; props = []; const L = LOOK[i]; S.setSky(...L.sky); const tt = mat(L.top, { r: .9 }), td = mat(L.dirt, { r: 1 }), tl = mat(L.lip, { r: .9 });
+  for (let x = 0; x < 23; x++) { const g = grp(world, -SPAN / 2 + x * 2, 0, 0); mk(G.box(1.98, 2.6, 6, .12), td, 0, -1.75, 0, g); mk(G.box(2, .5, 6.2, .14), tt, 0, -.25, 0, g); for (const k of [-.5, .5]) mk(G.ball(1), tl, k, -.42, 3.05, g, false).scale.set(.48, .3, .12); mk(G.ball(.16), mat('#ffffff', { o: .5 }), rnd(-.6, .6), rnd(-2.4, -1.2), 3, g, false).scale.z = .2; tiles.push(g); }
+  const back = mk(new THREE.PlaneGeometry(160, 60).rotateX(-Math.PI / 2), mat(i === 2 ? '#eef3ff' : i ? '#ffc4d8' : '#8bdc66', { r: 1 }), 0, -.9, -33, world); back.castShadow = false;
+  const add = (o, x, y, z, k) => { o.position.set(x, y, z); world.add(o); props.push({ o, k, w: k > .7 ? SPAN : 90 }); return o; };
+  for (let k = 0; k < 9; k++) { const h = mk(G.ball(1), mat(i === 2 ? pick(['#dfe6ff', '#cdd8ff']) : i ? pick(['#ffadc9', '#ffd59e', '#c9a7ff']) : pick(['#7ccf5b', '#93dd70', '#69c257']), { r: 1 }), 0, 0, 0, null, false), r = rnd(5, 10); h.scale.set(r, r * rnd(.7, 1.1), 4); add(h, -45 + k * 10, -1.5, rnd(-24, -17), .35); }
+  for (let k = 0; k < 14; k++) add(cloud(rnd(.7, 1.6)), -45 + k * 6.5, rnd(8, 14), rnd(-26, -14), .18);
+  for (let k = 0; k < 16; k++) { const x = -22 + k * 2.75; add(i === 0 ? pick([() => Tree.round(rnd(.8, 1.3)), () => Tree.bush(1.2), () => Tree.round(1.1)])() : i === 1 ? (k % 3 ? lolly(pick(CONF)) : Tree.round(1, pick(['#ff8fb8', '#c79bff', '#8fe0d0']))) : (k % 3 ? cloud(rnd(.5, .8)) : tower(rnd(.7, 1))), x, 0, rnd(-6.5, -4), 1); if (i < 2) add(i ? grumpdrop() : flower(), x + 1.2, 0, rnd(-2.6, -1.6), 1); }
+  castle = tower(1.7); castle.position.set(40, 0, -3.5); castle.visible = false; world.add(castle);
 }
+function grumpdrop() { const g = new THREE.Group(); mk(G.ball(.25), mat(pick(CONF), { r: .25 }), 0, .15, 0, g).scale.y = 1.2; return g; }
+// ---------- hero, critters, blocks ----------
+const hero = person({ shirt: '#ffcf33', pants: '#3568d8', hair: '#5a3120', hat: '#12a08a', shoe: '#ff5d73', sole: '#fff', pack: '#ff5d73' }); scene.add(hero);
+function critter(i, fast) { const g = new THREE.Group(), c = fast ? '#ff7a3d' : ['#8a63d2', '#4a9be0', '#e0567f'][i], b = grp(g), m = mat(c, { r: .5 }), ink = mat('#231a2e'); mk(G.ball(1), m, 0, .72, 0, b).scale.set(.72, .66, .66); mk(G.ball(1), mat('#fff3dc'), -.18, .58, .12, b).scale.set(.56, .44, .56); for (const z of [-.2, .24]) { mk(G.ball(.17), mat('#fff'), -.55, .9, z, b, false); mk(G.ball(.085), ink, -.69, .88, z, b, false); const br = mk(G.box(.06, .07, .26, .02), ink, -.68, 1.08, z, b, false); br.rotation.x = z > 0 ? .4 : -.4; } mk(G.box(.05, .06, .2, .02), ink, -.72, .62, .02, b, false); for (const z of [-.3, .3]) { mk(G.cone(.14, .36, 10), mat('#ffe9a8'), .05, 1.38, z * .8, b).rotation.x = z; } const f = [-.27, .27].map(z => { const q = mk(G.ball(1), mat('#5a3a2a'), 0, .12, z, g); q.scale.set(.27, .15, .19); return q; }); g.userData = { b, f }; g.scale.setScalar(1.12); return g; }
+function qblock() { const g = new THREE.Group(), b = mk(G.box(1.15, 1.15, 1.15, .16), mat('#ffc233', { r: .4 }), 0, 0, 0, g); mk(starGeo(.34, .06), mat('#fff'), 0, 0, .62, g, false); g.userData.b = b; return g; }
 
-const heroPal = { R:'#d82800', S:'#ffc89a', G:'#2ca02c', B:'#2850e0', K:'#5a2a00' };
-const heroHead = [
-  '....RRRR....',
-  '...RRRRRR...',
-  '..RRRRRRRRRR',
-  '..KKSSSS....',
-  '..KSSSKSS...',
-  '..KSSSKSSS..',
-  '...SSSSSSS..',
-  '....SSSS....',
-];
-const bodyRun  = ['...GGGGGG...', '..SGGGGGGS..', '..S.GGGG.S..'];
-const bodyJump = ['S..GGGGGG..S', '.SGGGGGGGGS.', '...GGGGGG...'];
-const legsA = ['...BBBBBB...', '...BB..BB...', '...BB..BB...', '..KKK..KKK..', '..KKK..KKK..'];
-const legsB = ['...BBBBBB...', '..BB....BB..', '.BB......BB.', '.KKK....KKK.', 'KKK......KKK'];
-const HERO = {
-  runA: sprite([...heroHead, ...bodyRun, ...legsA], heroPal),
-  runB: sprite([...heroHead, ...bodyRun, ...legsB], heroPal),
-  jump: sprite([...heroHead, ...bodyJump, ...legsB], heroPal),
-};
-
-const enemyBody = [
-  '.......KK.......',
-  '......KNNK......',
-  '....NNNNNNNN....',
-  '...NNNNNNNNNN...',
-  '..NNNWWWWWWNNN..',
-  '..NNWWWWWWWWNN..',
-  '.NNNWWWKKWWWNNN.',
-  '.NNNWWWKKWWWNNN.',
-  '.NNNNWWWWWWNNNN.',
-  '.NNNNNNNNNNNNNN.',
-  '..NNTTTTTTTTNN..',
-  '..NNNTTTTTTNNN..',
-  '...NNNNNNNNNN...',
-];
-const feetA = ['..KKKK....KKKK..', '.KKKKK....KKKKK.'];
-const feetB = ['...KKKK..KKKK...', '..KKKKK..KKKKK..'];
-function enemySet(n) {
-  const pal = { N:n, K:'#2a1200', W:'#fff', T:'#f0c090' };
-  return { a: sprite([...enemyBody, ...feetA], pal), b: sprite([...enemyBody, ...feetB], pal) };
+// ---------- game ----------
+const PACE = { easy: ['Easy', .55], normal: ['Normal', .85], hard: ['Hard', 1.2] }; let level = store.get('superTyperLevel', 'easy'); if (!PACE[level]) level = 'easy';
+let state = 'title', clock = 0, s, E = [], B = [], lock = null, act = null, queue = [], spawnT = 1, blockT = 5, done = 0, hx = HX, hy = 0, inv = 0, move = 0, best = +store.get('superTyperBest', 0) || 0, endT = 0;
+const fresh = () => ({ score: 0, ok: 0, bad: 0, time: 0, combo: 0, best: 0, coins: 0, lives: 3, n: 0 }); s = fresh();
+const ui = makeUI({ accent: '#0f8f7c', song: SONGS.hop, playing: () => state === 'play', onChar: type, onBack: () => { if (lock) { lock.pos = 0; lock = null; } }, onPause: on => on ? ui.menu(`<h2>Paused</h2><p>The critters are waiting politely.</p><button class="k-go" data-a="main">Keep playing</button><button class="k-go alt" data-a="end">Menu</button>`, { main: () => ui.pause(false), end: title }) : ui.close() });
+const T = () => [...E, ...B].filter(t => !t.done), C = () => STAGES[stage], prog = () => Math.min(1, done / C().goal);
+function word(pool) { const used = new Set(T().map(t => t.w[0])); for (let i = 0; i < 60; i++) { const w = pick(pool); if (!used.has(w[0])) return w; } return null; }
+function addEnemy() { const fast = stage === 0 && prog() > .4 && Math.random() < .22, w = word(fast ? SHORT : C().pool(prog())); if (!w) return; const g = critter(stage, fast); scene.add(g); E.push({ kind: 'e', w, pos: 0, clean: true, x: 10.5, g, sp: lerp(...C().sp, prog()) * (fast ? 1.4 : 1) * PACE[level][1], el: ui.label(fast ? 'warn' : ''), fast }); }
+function addBlock() { const w = word(SHORT); if (!w) return; const g = qblock(); scene.add(g); B.push({ kind: 'b', w, pos: 0, clean: true, x: 9.5, g, el: ui.label('gold'), hit: 0 }); }
+function type(ch) { ch = ch.toLowerCase(); if (!lock) { if (ch === ' ') return; lock = T().filter(t => t.w[0] === ch && t.x < 10.4).sort((a, b) => a.x - b.x)[0] || null; if (!lock) return miss(); } if (lock.w[lock.pos] === ch) { s.ok++; lock.pos++; sfx.key(lock.pos / lock.w.length); if (lock.pos === lock.w.length) { lock.done = true; queue.push(lock); lock = null; } } else { lock.clean = false; miss(); } }
+function miss() { s.bad++; s.combo = 0; sfx.bad(); ui.err(); }
+const PR = ['Nice!', 'Great!', 'Super!', 'Awesome!', 'Amazing!'];
+function land(t) {
+  const [x, y] = toScreen(V(t.x, 1.8, 0), camera); if (t.clean) { s.combo++; s.best = Math.max(s.best, s.combo); } s.n++; t.el.remove();
+  if (t.kind === 'e') { const p = Math.round((100 + t.w.length * 10) * (1 + Math.min(s.combo, 20) * .1)); s.score += p; done++; sfx.pop(); puff(scene, V(t.x, .4, 0), 7, '#fff', .35); confetti(scene, V(t.x, .9, 0), 12, 6); t.sq = .45; ui.pop('+' + p, x, y); } else { t.hit = .3; sfx.coin(); mk(G.box(1.17, 1.17, 1.17, .16), mat('#c9a27a'), 0, 0, 0, t.g); const life = s.lives < 5 && Math.random() < .16; if (life) { s.lives++; ui.big('Extra heart!'); sfx.good(4); } else { s.coins++; s.score += 200; ui.pop('+200', x, y - 90); if (s.coins % 10 === 0) { s.lives = Math.min(5, s.lives + 1); ui.big('10 coins: extra heart!'); } } const c = coin(1); c.position.set(t.x, 4.6, 0); fx(scene, c, .7, (o, k) => { o.position.y = 4.6 + Math.sin(k * 2.6) * 1.7; o.rotation.y += .4; }); }
+  if (s.combo && s.combo % 5 === 0) { ui.big(PR[Math.min(4, s.combo / 5 - 1)]); sfx.good(s.combo / 5); }
 }
-const ENEMY = { normal: enemySet('#b85a1c'), fast: enemySet('#c0182a') };
-
-const blockPal = { O:'#c84c0c', Y:'#fca044', K:'#000' };
-const QBLOCK = sprite([
-  '.OOOOOOOOOOOOOO.',
-  'OYYYYYYYYYYYYYYK',
-  'OYKYYYYYYYYYYKYK',
-  'OYYYYOOOOOYYYYYK',
-  'OYYYOOKKKOOYYYYK',
-  'OYYYOOKYYOOKYYYK',
-  'OYYYYKKYYOOKYYYK',
-  'OYYYYYYYOOKKYYYK',
-  'OYYYYYYOOKKYYYYK',
-  'OYYYYYYOOKYYYYYK',
-  'OYYYYYYYKKYYYYYK',
-  'OYYYYYYOOYYYYYYK',
-  'OYYYYYYOOKYYYYYK',
-  'OYKYYYYYKKYYYKYK',
-  'OYYYYYYYYYYYYYYK',
-  'KKKKKKKKKKKKKKKK',
-], blockPal);
-const USED = sprite([
-  '.KKKKKKKKKKKKKK.',
-  'KOOOOOOOOOOOOOOK',
-  'KOKOOOOOOOOOOKOK',
-  ...Array(10).fill('KOOOOOOOOOOOOOOK'),
-  'KOKOOOOOOOOOOKOK',
-  'KOOOOOOOOOOOOOOK',
-  '.KKKKKKKKKKKKKK.',
-], { O:'#9c4a00', K:'#000' });
-
-const COIN = sprite([
-  '...KK...', '..KYYK..', '.KYWYYK.', '.KYWYOK.', '.KYWYOK.',
-  '.KYWYOK.', '.KYWYOK.', '.KYYYOK.', '..KYYK..', '...KK...',
-], { K:'#000', Y:'#fcd000', W:'#fff8c0', O:'#c88000' });
-
-const MUSH = sprite([
-  '.....GGGGGG.....',
-  '...GGWWGGGGGG...',
-  '..GWWWWGGGWWGG..',
-  '.GGWWWWGGGWWWGG.',
-  '.GGGWWGGGGGWWGG.',
-  'GGGGGGGGGGGGGGGG',
-  'GWWGGGWWWWGGGWWG',
-  'GWWWGGWWWWGGWWWG',
-  '.GGGGGGGGGGGGGG.',
-  '...SSSKSSKSSS...',
-  '...SSSKSSKSSS...',
-  '...SSSSSSSSSS...',
-  '....SSSSSSSS....',
-], { G:'#18a018', W:'#fff', S:'#ffd8a8', K:'#000' });
-
-// blobby scenery shapes, drawn per-pixel so edges stay crisp
-function blob(w, h, circles, fill, line, shade) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  const inside = (x, y) => {
-    if (x < 0 || x >= w || y < 0) return false;
-    if (y >= h) return true;
-    return circles.some(([cx, cy, r]) => (x + .5 - cx) ** 2 + (y + .5 - cy) ** 2 <= r * r);
-  };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (!inside(x, y)) continue;
-    const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
-    g.fillStyle = edge ? line : (shade && y > h * .62 ? shade : fill);
-    g.fillRect(x, y, 1, 1);
+function hurt(t) { t.done = t.gone = true; scene.remove(t.g); t.el.remove(); if (lock === t) lock = null; if (inv > 0) return; s.lives--; s.combo = 0; inv = 1.6; sfx.hurt(); puff(scene, V(HX, .8, 0), 8, '#ffe3e6', .4); if (s.lives <= 0) over(); }
+function wipe() { [...E, ...B].forEach(t => { scene.remove(t.g); t.el.remove(); }); E = []; B = []; lock = act = null; queue = []; }
+function begin(i) { wipe(); stage = i; build(i); done = 0; spawnT = 1.4; blockT = 5; hx = HX; hy = 0; inv = 0; endT = 0; ui.close(); ui.reset(); ui.hud(true); state = 'play'; ui.big(C().n); sfx.good(2); ui.kb.focus({ preventScroll: true }); }
+function start() { s = fresh(); begin(0); }
+const stats = () => ui.res([['Score', s.score.toLocaleString()], ['Words a minute', wpmOf(s)], ['Accuracy', accOf(s) + '%'], ['Critters bopped', s.n], ['Longest combo', s.best], ['Coins', s.coins]]), save = () => { const r = s.score > best; if (r) { best = s.score; store.set('superTyperBest', best); } return r; };
+function over() { if (LIVE.on) { s.score = Math.round(s.score * .8); s.lives = 3; ui.big('Try again!'); return setTimeout(() => LIVE.on && begin(stage), 0); } state = 'over'; const r = save(); sfx.lose(); ui.hud(false); wipe(); ui.menu(`<h2>Good try!</h2><p>${r ? 'That is a new best score.' : `You reached ${C().n}.`} Each time you play, your fingers learn the keys better.</p>${stats()}<button class="k-go" data-a="main">Play again</button><button class="k-go alt" data-a="again">Retry ${C().n}</button><button class="k-go alt" data-a="menu">Menu</button>`, { main: start, menu: title, again: () => { const i = stage; s = fresh(); begin(i); } }); }
+function clear() { state = 'clear'; s.score += 1000; s.lives = Math.min(5, s.lives + 1); wipe(); sfx.win(); ui.hud(false); for (let i = 0; i < 5; i++) setTimeout(() => confetti(scene, V(rnd(-7, 5), 5, 0), 26, 8), i * 260); const last = stage === 2, r = last && save(); setTimeout(() => { if (state !== 'clear') return; if (LIVE.on) return begin((stage + 1) % 3); ui.menu(last ? `<h2>You did it!</h2><p>You bopped your way through all three worlds.${r ? ' That is a new best score.' : ''}</p>${stats()}<button class="k-go" data-a="main">Play again</button><button class="k-go alt" data-a="menu">Menu</button>` : `<h2>${C().n} cleared!</h2><p>You earned 1,000 points and an extra heart. Next world: <b>${STAGES[stage + 1].n}</b>, with ${STAGES[stage + 1].k.toLowerCase()}.</p>${stats()}<button class="k-go" data-a="main">Next world</button>`, { main: () => last ? start() : begin(stage + 1), menu: title }); }, 1700); }
+function title() { state = 'title'; wipe(); ui.reset(); ui.hud(false); build(0); s = fresh(); hx = HX; ui.menu(`<h1>Super <b>Typer</b></h1><p>Run through three worlds. Type a critter's word to jump up and bop it before it bumps into you.${best ? ` Best score: <b>${best.toLocaleString()}</b>.` : ''}</p><div class="k-row"><span>Level</span>${ui.seg('level', Object.entries(PACE).map(([k, v]) => [k, v[0]]), level)}</div><button class="k-go" data-a="main">Play</button><button class="k-go alt" data-a="live">Play together</button><dl class="k-how"><dt>Critters</dt><dd>Type the word above one to bop it.</dd><dt>Star blocks</dt><dd>Type the yellow word for coins and extra hearts.</dd><dt>Clean words</dt><dd>in a row build a bigger combo.</dd></dl>`, { main: start, live: openLive, seg: (k, v) => { level = v; store.set('superTyperLevel', v); title(); } }, true); }
+function tick(dt) {
+  if (ui.paused) return; clock += dt; const play = state === 'play'; move = damp(move, state === 'title' || play ? 1 : 0, 5, dt); const d = 1.8 * move * dt;
+  for (const t of tiles) { t.position.x -= d; if (t.position.x < -SPAN / 2 - 1) t.position.x += 46; } for (const p of props) { p.o.position.x -= d * p.k; if (p.o.position.x < -p.w / 2 - 1) p.o.position.x += p.w + 1; }
+  if (play) {
+    s.time += dt; inv = Math.max(0, inv - dt); spawnT -= dt; const live = E.filter(e => !e.done); if (done + live.length + queue.filter(q => q.kind === 'e').length < C().goal && live.length < C().max && (spawnT <= 0 || (!live.length && spawnT < C().gap[1] - .9))) { addEnemy(); spawnT = lerp(...C().gap, prog()) * rnd(.85, 1.15) / PACE[level][1]; } blockT -= dt; if (blockT <= 0) { if (B.length < 2) addBlock(); blockT = rnd(7, 12); }
+    if (!act && queue.length) { const t = queue.shift(); act = { t, k: 0, x0: hx, home: false, d: t.kind === 'e' ? .42 : .36 }; sfx.jump(); }
+    if (done >= C().goal && !act && !queue.length) { endT += dt; if (endT > .8) clear(); }
   }
-  return c;
+  if (act) { act.k = Math.min(1, act.k + dt / act.d); const k = act.k, t = act.t; if (!act.home) { const ex = t.kind === 'e' && !act.t.sq ? t.x : t.x; hx = lerp(act.x0, ex, k); hy = t.kind === 'e' ? Math.sin(k * Math.PI) * 2.6 + k * 1.1 : Math.sin(k * Math.PI / 2) * 1.75; if (k >= 1) { land(t); act = { t, k: 0, home: true, x0: hx, y0: hy, d: .4 }; } } else { hx = lerp(act.x0, HX, k); hy = Math.max(0, act.y0 * (1 - k) + Math.sin(k * Math.PI) * 1.4); if (k >= 1) { act = null; hy = 0; } else if (queue.length && k > .5) act = null; } } else { hx = damp(hx, HX, 6, dt); hy = damp(hy, 0, 14, dt); }
+  for (const e of [...E]) { if (e.gone) { E = E.filter(x => x !== e); continue; } if (e.sq !== undefined) { e.sq -= dt; e.g.scale.set(1.4, .25, 1.4); e.g.position.x -= d; if (e.sq <= 0) { scene.remove(e.g); E = E.filter(x => x !== e); } continue; } const wait = e.done ? .15 : 1; if (play) e.x -= e.sp * dt * wait; e.g.position.set(e.x, 0, 0); const u = e.g.userData, w = clock * e.sp * 6; u.b.position.y = Math.abs(Math.sin(w)) * .1; u.b.rotation.z = Math.sin(w) * .06; u.f.forEach((f, i) => { f.position.x = Math.sin(w + i * Math.PI) * .25; f.position.y = .12 + Math.max(0, Math.cos(w + i * Math.PI)) * .14; }); if (play && !e.done && e.x < HX + 1) hurt(e); }
+  for (const b of [...B]) { b.x -= d * (b.done ? .3 : 1); b.hit = Math.max(0, b.hit - dt); b.g.position.set(b.x, 3.75 + Math.sin(clock * 2 + b.x) * .06 + Math.sin(b.hit / .3 * Math.PI) * .4, 0); if (b.x < HX - 2.5 && !queue.includes(b) && act?.t !== b) { scene.remove(b.g); b.el.remove(); if (lock === b) lock = null; B = B.filter(x => x !== b); } }
+  hero.position.set(state === 'title' ? 3.4 : hx, hy, 0); const f = act?.home ? -1 : 1; hero.rotation.y = damp(hero.rotation.y, state === 'title' || state === 'clear' ? .35 : 1.25 * f, 12, dt); hero.scale.setScalar(state === 'title' ? 1.6 : 1.15); pose(hero, state === 'clear' ? 'cheer' : state === 'title' ? 'wave' : hy > .12 ? 'jump' : 'run', state === 'title' ? clock * 6 : clock * 11, dt, .9); hero.visible = !(inv > 0 && Math.sin(clock * 28) > .2);
+  const nar = camera.aspect < 1; camera.position.set(state === 'title' ? 0 : .9, state === 'title' ? 3.2 : 4.1, state === 'title' ? 17 : nar ? 34 : 21); camera.lookAt(state === 'title' ? 0 : 1.3, state === 'title' ? 2.4 : 2.1, 0); S.focus(V(0, 0, -2)); stepFx(dt);
+  if (play) { ui.stats([['World', C().n], ['Hearts', `<span style="color:#d42f4b">${'♥'.repeat(Math.max(0, s.lives))}</span>`], ['Bopped', `${Math.min(done, C().goal)}/${C().goal}`], ['Coins', s.coins], ['Combo', s.combo], ['Score', s.score.toLocaleString()]]); ui.word(lock ? lock.w : null, lock ? lock.pos : 0); }
+  placeLabels([...E.filter(e => !e.done), ...B.filter(b => !b.done)].map(t => ({ el: t.el, pos: V(t.x, t.kind === 'e' ? 2.35 : 5.05, 0), html: ui.spell(t.w, t.pos, false), lock: t === lock, on: play })), camera, 74, 130); for (const t of [...E, ...B]) if (t.done) t.el.style.display = 'none';
 }
-const CLOUD = blob(48, 22, [[12, 13, 9], [24, 10, 10], [36, 13, 9]], '#fff', '#000', '#a8e0ff');
-const HILL = blob(80, 36, [[40, 44, 40]], '#00a800', '#000');
-const HILL_S = blob(48, 20, [[24, 26, 24]], '#00a800', '#000');
-const BUSH = blob(48, 16, [[10, 14, 9], [24, 10, 11], [38, 14, 9]], '#80d010', '#000');
-{ // hill spots
-  const g = HILL.getContext('2d'); g.fillStyle = '#000';
-  [[30, 14], [44, 20], [36, 26]].forEach(([x, y]) => g.fillRect(x, y, 2, 4));
-}
-
-const BRICK = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 16;
-  const g = c.getContext('2d');
-  g.fillStyle = '#c84c0c'; g.fillRect(0, 0, 16, 16);
-  g.fillStyle = '#ffb08c';
-  g.fillRect(0, 0, 15, 1); g.fillRect(0, 8, 16, 1); g.fillRect(0, 0, 1, 7); g.fillRect(8, 8, 1, 7);
-  g.fillStyle = '#000';
-  g.fillRect(0, 7, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(15, 0, 1, 7); g.fillRect(7, 8, 1, 7);
-  return c;
-})();
-
-const P = 1200;
-const SCENERY = [
-  { img: CLOUD, x: 40, y: 22, f: .25 }, { img: CLOUD, x: 330, y: 48, f: .25 },
-  { img: CLOUD, x: 610, y: 18, f: .25 }, { img: CLOUD, x: 900, y: 40, f: .25 },
-  { img: HILL, x: 0, y: GROUND - 36, f: .5 }, { img: HILL_S, x: 300, y: GROUND - 20, f: .5 },
-  { img: HILL, x: 620, y: GROUND - 36, f: .5 }, { img: HILL_S, x: 960, y: GROUND - 20, f: .5 },
-  { img: BUSH, x: 200, y: GROUND - 16, f: 1 }, { img: BUSH, x: 520, y: GROUND - 16, f: 1 },
-  { img: BUSH, x: 860, y: GROUND - 16, f: 1 },
-];
-
-// ---------- audio ----------
-let ac = null, sfxOn = true, musicOn = true, musicGain = null;
-function ensureAudio() {
-  if (!ac) {
-    try {
-      ac = new (window.AudioContext || window.webkitAudioContext)();
-      musicGain = ac.createGain();
-      musicGain.gain.value = musicOn ? 1 : 0;
-      musicGain.connect(ac.destination);
-    } catch (e) {}
-  }
-  if (ac && ac.state === 'suspended') ac.resume();
-}
-const mtof = m => 440 * 2 ** ((m - 69) / 12);
-function tone(f0, f1, dur, type = 'square', vol = .06, delay = 0) {
-  if (!ac || !sfxOn) return;
-  playNote(ac.destination, f0, f1, ac.currentTime + delay, dur, type, vol);
-}
-function playNote(dest, f0, f1, t, dur, type, vol) {
-  const o = ac.createOscillator(), g = ac.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(f0, t);
-  if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-  o.connect(g).connect(dest);
-  o.start(t); o.stop(t + dur + .02);
-}
-// plays a list of [midi, delay, duration] notes
-const seq = (notes, type = 'square', vol = .05) => notes.forEach(([m, d, l]) => tone(mtof(m), 0, l, type, vol, d));
-
-// letters climb a major pentatonic scale as you get through the word, so finishing it "rises" to a peak
-const SCALE = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
-const sfx = {
-  key: frac => {
-    const m = SCALE[Math.min(SCALE.length - 1, Math.floor(frac * SCALE.length))];
-    tone(mtof(m), 0, .09, 'triangle', .09);
-    tone(mtof(m + 12), 0, .04, 'square', .012);
-  },
-  miss:  () => tone(110, 90, .08, 'square', .05),
-  done:  perfect => {
-    seq([[84, 0, .08], [88, .06, .08], [91, .12, .08], [96, .18, .22]], 'square', .04);
-    if (perfect) seq([[100, .3, .12], [103, .38, .25]], 'triangle', .07);
-  },
-  jump:  () => tone(320, 820, .16, 'square', .04),
-  stomp: () => { tone(260, 70, .12, 'triangle', .14); tone(mtof(91), 0, .1, 'square', .03, .08); },
-  coin:  () => seq([[83, 0, .07], [88, .07, .3]], 'square', .05),
-  yum:   () => seq([[76, 0, .1], [79, .09, .1], [88, .18, .1], [84, .27, .1], [86, .36, .1], [91, .45, .25]]),
-  combo: () => seq([[79, 0, .08], [84, .08, .08], [88, .16, .08], [91, .24, .08], [96, .32, .3]], 'square', .05),
-  hurt:  () => tone(500, 90, .4, 'sawtooth', .06),
-  over:  () => seq([[67, 0, .25], [64, .22, .25], [60, .44, .25], [55, .66, .5]], 'triangle', .1),
-  start: () => seq([[72, 0, .12], [76, .12, .12], [79, .24, .12], [84, .36, .3]]),
-  clear: () => {
-    seq([[72, 0, .12], [76, .12, .12], [79, .24, .12], [84, .36, .3], [79, .66, .12], [84, .78, .6]]);
-    seq([[48, 0, .36], [55, .36, .3], [48, .66, .7]], 'triangle', .12);
-  },
-  win: () => {
-    seq([[72, 0, .1], [76, .1, .1], [79, .2, .1], [84, .3, .1], [88, .4, .1], [91, .5, .3],
-         [88, .8, .1], [91, .9, .1], [96, 1, .9]]);
-    seq([[48, 0, .5], [53, .5, .3], [55, .8, .2], [60, 1, .9]], 'triangle', .12);
-    seq([[76, 1, .9], [79, 1, .9]], 'triangle', .05);
-  },
-};
-
-// background music: an original, cheerful 8-bar loop (8th-note melody, quarter-note bass)
-const MELODY = [
-  76, 79, 84, 79, 76, 79, 81, 79,  77, 81, 84, 81, 79, 77, 76, 74,
-  74, 79, 83, 86, 84, 83, 81, 79,  76, 79, 84, 88, 86, 84, 0, 0,
-  81, 84, 88, 84, 81, 84, 83, 81,  77, 81, 84, 89, 88, 84, 81, 77,
-  79, 83, 86, 91, 89, 86, 83, 79,  84, 0, 79, 0, 76, 0, 72, 0,
-];
-const BASS = [
-  48, 55, 48, 55, 41, 48, 41, 48, 43, 50, 43, 50, 48, 55, 48, 55,
-  45, 52, 45, 52, 41, 48, 41, 48, 43, 50, 43, 50, 48, 43, 48, 0,
-];
-const music = { timer: null, step: 0, next: 0, tempo: 132 };
-function startMusic(tempo) {
-  if (!ac) return;
-  stopMusic();
-  music.tempo = tempo; music.step = 0; music.next = ac.currentTime + .1;
-  music.timer = setInterval(scheduleMusic, 40);
-}
-function stopMusic() { clearInterval(music.timer); music.timer = null; }
-function scheduleMusic() {
-  const st = 60 / music.tempo / 2;
-  while (music.next < ac.currentTime + .25) {
-    const s = music.step, t = music.next;
-    if (MELODY[s]) playNote(musicGain, mtof(MELODY[s]), 0, t, st * .9, 'square', .022);
-    if (s % 2 === 0 && BASS[s / 2]) playNote(musicGain, mtof(BASS[s / 2]), 0, t, st * 1.8, 'triangle', .09);
-    if (s % 2 === 1) playNote(musicGain, 6000, 3000, t, .03, 'square', .006);
-    music.next += st;
-    music.step = (s + 1) % MELODY.length;
-  }
-}
-
-// ---------- state ----------
-let best = 0;
-try { best = +localStorage.getItem('superTyperBest') || 0; } catch (e) {}
-
-let state = 'title';        // title | playing | paused | clear | over | win
-let off = 0, clock = 0;
-let hero, enemies, blocks, items, popups, praise, lock;
-let score, coins, lives, stage, cleared, stageDone, doneT, combo, bestCombo;
-let correct, wrong, playTime, spawnT, blockT, banner, shake;
-
-const cfg = () => STAGES[stage];
-const prog = () => Math.min(1, cleared / cfg().goal);
-const lerp = (a, b, p) => a + (b - a) * p;
-
-function resetStage() {
-  hero = { x: HOME, y: GROUND - 16, act: null, queue: [], inv: 0 };
-  enemies = []; blocks = []; items = [];
-  lock = null; cleared = 0; stageDone = false; doneT = 0;
-  spawnT = 1.5; blockT = 5; banner = 2.5;
-}
-
-function resetAll() {
-  stage = 0;
-  score = 0; coins = 0; lives = 3; combo = 0; bestCombo = 0;
-  correct = 0; wrong = 0; playTime = 0; shake = 0;
-  popups = []; praise = null;
-  resetStage();
-}
-resetAll();
-
-function start() {
-  ensureAudio();
-  resetAll();
-  state = 'playing';
-  sfx.start();
-  startMusic(cfg().tempo);
-}
-
-function nextStage() {
-  stage++;
-  resetStage();
-  state = 'playing';
-  sfx.start();
-  startMusic(cfg().tempo);
-}
-
-function saveBest() {
-  if (score > best) { best = score; try { localStorage.setItem('superTyperBest', best); } catch (e) {} }
-}
-
-function gameOver() {
-  state = 'over';
-  stopMusic(); saveBest(); sfx.over();
-}
-
-function stageClear() {
-  stopMusic();
-  score += 1000;
-  if (stage === STAGES.length - 1) {
-    state = 'win'; saveBest(); sfx.win();
-  } else {
-    state = 'clear'; lives = Math.min(5, lives + 1); sfx.clear();
-  }
-}
-
-function isTargetable(t) {
-  if (t.kind === 'enemy') return t.state === 'walk';
-  return t.state === 'idle' && t.x > 20 && t.x < W - 20;
-}
-const targets = () => [...enemies, ...blocks].filter(isTargetable);
-
-function pickWord(pool) {
-  const live = [...enemies, ...blocks].filter(t => t.state === 'walk' || t.state === 'idle');
-  const used = new Set(live.map(t => t.word[0]));
-  for (let i = 0; i < 40; i++) {
-    const w = pool[Math.random() * pool.length | 0];
-    if (!used.has(w[0])) return w;
-  }
-  return null;
-}
-
-function spawnEnemy() {
-  const c = cfg();
-  const fast = stage === 0 && prog() > .4 && Math.random() < .2;
-  const word = pickWord(fast ? SHORT : c.pool(prog()));
-  if (!word) return false;
-  // keep labels from overlapping: wait until the newest enemy has walked far enough in
-  const newest = enemies.filter(e => e.state === 'walk').sort((a, b) => b.x - a.x)[0];
-  if (newest && (W + 8) - newest.x < 12 + (labelWidth(newest.word) + labelWidth(word)) / 2) return false;
-  enemies.push({
-    kind: 'enemy', word, typed: 0, err: 0, mistakes: 0, fast,
-    x: W + 8, y: GROUND - 15, speed: lerp(c.speed[0], c.speed[1], prog()) * (fast ? 1.5 : 1) * (.9 + Math.random() * .2),
-    state: 'walk', anim: Math.random(), t: 0, vy: 0,
-  });
-  return true;
-}
-
-function spawnBlock() {
-  const word = pickWord(SHORT);
-  if (!word) return;
-  blocks.push({ kind: 'block', word, typed: 0, err: 0, mistakes: 0, x: W + 8, y: GROUND - (stage === 2 ? 84 : 64), state: 'idle', bump: 0 });
-}
-
-function popup(text, x, y, color = '#fff') { popups.push({ text, x, y, t: 0, color }); }
-function cheer(text) { praise = { text, t: 0 }; }
-
-// ---------- typing ----------
-function handleChar(ch) {
-  if (state !== 'playing' || stageDone) return;
-  ch = ch.toLowerCase();
-  if (!/^[a-z ]$/.test(ch)) return;
-  if (!lock) {
-    if (ch === ' ') return;   // a stray space between words isn't a mistake
-    const cands = targets().filter(t => t.word[0] === ch).sort((a, b) => a.x - b.x);
-    if (!cands.length) return miss();
-    lock = cands[0];
-    lock.typed = 0;
-  }
-  if (lock.word[lock.typed] === ch) {
-    lock.typed++; correct++;
-    sfx.key(lock.typed / lock.word.length);
-    if (lock.typed === lock.word.length) complete(lock);
-  } else {
-    miss();
-  }
-}
-
-function miss() {
-  wrong++; combo = 0; sfx.miss();
-  if (lock) { lock.err = .25; lock.mistakes++; }
-}
-
-function releaseLock() {
-  if (lock) { lock.typed = 0; lock = null; }
-}
-
-const PRAISE = ['NICE!', 'GOOD JOB!', 'GREAT!', 'SUPER!', 'WELL DONE!'];
-function complete(t) {
-  lock = null;
-  combo++; bestCombo = Math.max(bestCombo, combo);
-  const perfect = t.mistakes === 0;
-  const pts = t.word.length * 10 + Math.min(combo, 20) * 5 + (perfect ? 20 : 0);
-  score += pts;
-  popup('+' + pts, t.x + 8, t.y - 14, '#ffd700');
-  if (combo % 5 === 0) { cheer(combo >= 10 ? 'AMAZING!' : 'AWESOME!'); sfx.combo(); }
-  else { cheer(perfect ? 'PERFECT!' : PRAISE[Math.random() * PRAISE.length | 0]); sfx.done(perfect); }
-  t.state = t.kind === 'enemy' ? 'stunned' : 'claimed';
-  hero.queue.push(t);
-}
-
-// ---------- hero movement ----------
-function startGo(target) {
-  const fromX = hero.x, fromY = hero.y;
-  let toX = target.x + 2, toY, h;
-  if (target.kind === 'enemy') { toY = GROUND - 28; h = 36; }
-  else { toY = target.y + 16; h = 10; }
-  const T = .28 + Math.abs(toX - fromX) / 700;
-  if (target.kind === 'block') toX -= SCROLL * T;
-  hero.act = { kind: 'go', target, fromX, fromY, toX, toY, h, T, t: 0 };
-  sfx.jump();
-}
-function startBack() {
-  const d = Math.abs(hero.x - HOME);
-  hero.act = { kind: 'back', fromX: hero.x, fromY: hero.y, toX: HOME, toY: GROUND - 16, h: 14, T: .22 + d / 900, t: 0 };
-}
-
-function arrive(target) {
-  if (target.kind === 'enemy') {
-    target.state = 'squashed'; target.t = .45;
-    sfx.stomp();
-    cleared++;
-    if (cleared >= cfg().goal) { stageDone = true; doneT = 1.2; }
-  } else {
-    target.state = 'used'; target.bump = .2;
-    if (lives < 5 && Math.random() < .18) {
-      items.push({ kind: 'mush', x: target.x, y: target.y, t: 0 });
-      lives++; sfx.yum(); popup('1UP', target.x + 8, target.y - 20, '#7cfc00');
-    } else {
-      items.push({ kind: 'coin', x: target.x + 4, y: target.y - 10, t: 0 });
-      coins++; score += 50; sfx.coin();
-      if (coins % 25 === 0) { lives++; setTimeout(sfx.yum, 300); popup('1UP', HOME, GROUND - 40, '#7cfc00'); }
-    }
-  }
-}
-
-function hurt(e) {
-  e.state = 'dead'; e.vy = -120;
-  if (lock === e) lock = null;
-  if (hero.inv > 0) return;
-  lives--; hero.inv = 1.6; shake = .3; combo = 0;
-  sfx.hurt();
-  popup('OUCH!', HOME + 6, GROUND - 34, '#ff5050');
-  if (lives <= 0) gameOver();
-}
-
-// ---------- update ----------
-function update(dt) {
-  if (state === 'paused') return;
-  clock += dt;
-  if (state !== 'over') off += SCROLL * dt;
-  shake = Math.max(0, shake - dt);
-  for (const p of popups) p.t += dt;
-  popups = popups.filter(p => p.t < .9);
-  if (praise) { praise.t += dt; if (praise.t > 1) praise = null; }
-  if (state !== 'playing') return;
-
-  playTime += dt;
-  banner = Math.max(0, banner - dt);
-  hero.inv = Math.max(0, hero.inv - dt);
-  const c = cfg();
-
-  // spawning: never put more enemies out than are still needed to clear the stage
-  if (!stageDone) {
-    spawnT -= dt;
-    if (spawnT <= 0) {
-      const active = enemies.filter(e => e.state === 'walk' || e.state === 'stunned').length;
-      const room = enemies.filter(e => e.state === 'walk').length < c.maxW && active < c.goal - cleared;
-      spawnT = room && !spawnEnemy() ? .3 : lerp(c.interval[0], c.interval[1], prog()) * (.7 + Math.random() * .6);
-    }
-    blockT -= dt;
-    if (blockT <= 0) { spawnBlock(); blockT = 6 + Math.random() * 6; }
-  }
-
-  // enemies
-  for (const e of enemies) {
-    e.err = Math.max(0, e.err - dt);
-    if (e.state === 'walk') {
-      e.x -= e.speed * dt; e.anim += dt;
-      if (e.x < HOME + 4) hurt(e);
-    } else if (e.state === 'squashed') {
-      e.t -= dt; e.x -= SCROLL * dt;
-    } else if (e.state === 'dead') {
-      e.vy += 420 * dt; e.y += e.vy * dt; e.x -= 20 * dt;
-    }
-  }
-  enemies = enemies.filter(e => !(e.state === 'squashed' && e.t <= 0) && e.y < H + 20);
-  if (state !== 'playing') return;   // a hit may have ended the game
-
-  // blocks
-  for (const b of blocks) {
-    b.x -= SCROLL * dt;
-    b.bump = Math.max(0, b.bump - dt);
-    b.err = Math.max(0, b.err - dt);
-  }
-  blocks = blocks.filter(b => b.x > -20);
-
-  // items
-  for (const it of items) { it.t += dt; it.x -= SCROLL * dt; }
-  items = items.filter(it => it.t < (it.kind === 'coin' ? .6 : 1));
-
-  if (lock && !isTargetable(lock)) releaseLock();
-
-  // hero
-  if (!hero.act && hero.queue.length) startGo(hero.queue.shift());
-  const a = hero.act;
-  if (a) {
-    a.t += dt;
-    const p = Math.min(1, a.t / a.T);
-    hero.x = a.fromX + (a.toX - a.fromX) * p;
-    hero.y = a.fromY + (a.toY - a.fromY) * p - 4 * a.h * p * (1 - p);
-    if (p >= 1) {
-      if (a.kind === 'go') {
-        arrive(a.target);
-        if (hero.queue.length) startGo(hero.queue.shift()); else startBack();
-      } else {
-        hero.act = null; hero.y = GROUND - 16;
-      }
-    }
-  }
-
-  if (stageDone && !hero.act && !hero.queue.length) {
-    doneT -= dt;
-    if (doneT <= 0) stageClear();
-  }
-}
-
-// ---------- drawing ----------
-function txt(s, x, y, color = '#fff', align = 'left', size = 8) {
-  ctx.font = `${size}px ${FONT}`;
-  ctx.textAlign = align; ctx.textBaseline = 'top';
-  ctx.fillStyle = '#000'; ctx.fillText(s, x + 1, y + 1);
-  ctx.fillStyle = color; ctx.fillText(s, x, y);
-}
-
-// split into lines of at most `max` chars, breaking after spaces; returns [start, end) index pairs
-function wrap(s, max) {
-  const lines = [];
-  let start = 0;
-  while (start < s.length) {
-    if (s.length - start <= max) { lines.push([start, s.length]); break; }
-    let cut = s.lastIndexOf(' ', start + max);
-    if (cut <= start) cut = start + max - 1;
-    lines.push([start, cut + 1]);
-    start = cut + 1;
-  }
-  return lines;
-}
-
-function labelWidth(word) {
-  return Math.max(...wrap(word, cfg().wrap).map(([a, b]) => word.slice(a, b).trimEnd().length)) * 8;
-}
-
-function drawLabel(t, cx, bottom, clampRight) {
-  const word = t.word.toUpperCase();
-  const lines = wrap(word, cfg().wrap);
-  const w = labelWidth(word);
-  const h = lines.length * 11;
-  let x = Math.round(Math.max(5, cx - w / 2));
-  if (clampRight) x = Math.min(W - w - 5, x);
-  const y = bottom - h;
-  const active = lock === t;
-  ctx.fillStyle = 'rgba(0,0,0,.65)';
-  ctx.fillRect(x - 3, y - 2, w + 6, h + 1);
-  if (active) { ctx.strokeStyle = t.err ? '#ff4040' : '#ffd700'; ctx.lineWidth = 1; ctx.strokeRect(x - 3.5, y - 2.5, w + 7, h + 2); }
-  ctx.font = `8px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  lines.forEach(([a, b], li) => {
-    for (let i = a; i < b; i++) {
-      const cx = x + (i - a) * 8, cy = y + li * 11;
-      const done = active && i < t.typed;
-      ctx.fillStyle = done ? '#ffd700' : (t.err && i === t.typed ? '#ff4040' : '#fff');
-      ctx.fillText(word[i], cx, cy);
-      if (active && i === t.typed) { ctx.fillStyle = '#ffd700'; ctx.fillRect(cx, cy + 8, 7, 1); }
-    }
-  });
-}
-
-function drawWorld() {
-  ctx.fillStyle = '#6b8cff';
-  ctx.fillRect(0, 0, W, H);
-  for (const s of SCENERY) {
-    const sx = Math.round(((s.x - off * s.f) % P + P) % P - 100);
-    if (sx < W && sx + s.img.width > 0) ctx.drawImage(s.img, sx, s.y);
-  }
-  const gx = -Math.round(off % 16);
-  for (let x = gx; x < W; x += 16) {
-    ctx.drawImage(BRICK, x, GROUND);
-    ctx.drawImage(BRICK, x, GROUND + 16);
-  }
-}
-
-function drawHero() {
-  if (hero.inv > 0 && Math.floor(clock * 12) % 2) return;
-  let img;
-  if (hero.act || hero.y < GROUND - 16.5) img = HERO.jump;
-  else if (state === 'over') img = HERO.runA;
-  else img = Math.floor(clock * 9) % 2 ? HERO.runA : HERO.runB;
-  ctx.drawImage(img, Math.round(hero.x), Math.round(hero.y));
-}
-
-function drawEntities() {
-  for (const b of blocks) {
-    const by = Math.round(b.y - Math.sin((b.bump / .2) * Math.PI) * 4);
-    ctx.drawImage(b.state === 'used' ? USED : QBLOCK, Math.round(b.x), by);
-  }
-  for (const it of items) {
-    if (it.kind === 'coin') {
-      const p = it.t / .6;
-      const y = it.y - 40 * Math.sin(p * Math.PI * .9);
-      const sx = Math.abs(Math.cos(it.t * 18));
-      ctx.save();
-      ctx.translate(Math.round(it.x + 4), Math.round(y));
-      ctx.scale(Math.max(.15, sx), 1);
-      ctx.drawImage(COIN, -4, 0);
-      ctx.restore();
-    } else {
-      const y = it.y - Math.min(1, it.t / .4) * 14;
-      ctx.drawImage(MUSH, Math.round(it.x), Math.round(y));
-    }
-  }
-  for (const e of enemies) {
-    const set = e.fast ? ENEMY.fast : ENEMY.normal;
-    const x = Math.round(e.x), y = Math.round(e.y);
-    if (e.state === 'squashed') {
-      ctx.drawImage(set.a, x, GROUND - 6, 16, 6);
-    } else if (e.state === 'dead') {
-      ctx.save(); ctx.translate(x, y + 15); ctx.scale(1, -1); ctx.drawImage(set.a, 0, 0); ctx.restore();
-    } else {
-      const img = e.state === 'stunned' ? set.a : (Math.floor(e.anim * 6) % 2 ? set.a : set.b);
-      const jx = e.state === 'stunned' ? Math.round(Math.sin(clock * 50)) : 0;
-      ctx.drawImage(img, x + jx, y);
-    }
-  }
-}
-
-function drawLabels() {
-  // locked target last so it sits on top
-  const list = targets().sort((a, b) => (a === lock) - (b === lock));
-  const single = cfg().maxW === 1;
-  for (const t of list) drawLabel(t, t.x + 8, t.y - 4, t.kind === 'block' || single);
-}
-
-function wpm() { return playTime > 5 ? Math.round(correct / 5 / (playTime / 60)) : 0; }
-function accuracy() { return correct + wrong ? Math.round(100 * correct / (correct + wrong)) : 100; }
-
-function drawHUD() {
-  const cols = [['SCORE', String(score).padStart(6, '0'), 12], ['COINS', '×' + String(coins).padStart(2, '0'), 100],
-                ['STAGE', `${stage + 1} ${cleared}/${cfg().goal}`, 170], ['LIVES', '♥'.repeat(Math.max(0, Math.min(lives, 5))), 262],
-                ['WPM', String(wpm()), 346]];
-  for (const [label, val, x] of cols) {
-    txt(label, x, 8);
-    txt(val, x, 19, label === 'LIVES' ? '#ff5a5a' : '#fff');
-  }
-  // stage progress bar
-  ctx.fillStyle = '#000'; ctx.fillRect(170, 30, 58, 4);
-  ctx.fillStyle = '#7cfc00'; ctx.fillRect(171, 31, Math.round(56 * prog()), 2);
-  if (combo >= 3 && state === 'playing') txt(`COMBO ×${combo}`, W / 2, 40, '#ffd700', 'center');
-}
-
-const RAINBOW = ['#ffd700', '#ff7ab8', '#7cfc00', '#5ad7ff', '#ffa040'];
-function drawPraise() {
-  if (!praise) return;
-  const p = praise.t;
-  const size = p < .12 ? 8 : 16;
-  const color = RAINBOW[Math.floor(p * 12) % RAINBOW.length];
-  txt(praise.text, W / 2, 62 - p * 10, color, 'center', size);
-}
-
-function drawPlaque(y) {
-  const x = 90, w = 220, h = 78;
-  ctx.fillStyle = '#000'; ctx.fillRect(x + 3, y + 3, w, h);
-  ctx.fillStyle = '#c84c0c'; ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#ffb08c'; ctx.fillRect(x, y, w, 2); ctx.fillRect(x, y, 2, h);
-  ctx.fillStyle = '#5a1a00'; ctx.fillRect(x, y + h - 2, w, 2); ctx.fillRect(x + w - 2, y, 2, h);
-  ctx.fillStyle = '#fcd8a8';
-  [[5, 5], [w - 8, 5], [5, h - 8], [w - 8, h - 8]].forEach(([a, b]) => ctx.fillRect(x + a, y + b, 3, 3));
-  txt('SUPER', x + 18, y + 12, '#fcd8a8', 'left', 16);
-  txt('TYPER', x + w / 2, y + 36, '#fcd8a8', 'center', 28);
-}
-
-function overlay(alpha = .55) { ctx.fillStyle = `rgba(0,0,0,${alpha})`; ctx.fillRect(0, 0, W, H); }
-const blink = () => Math.floor(clock * 2.5) % 2 === 0;
-
-function statRows(y) {
-  const rows = [['SCORE', score], ['BEST', best], ['WPM', wpm()], ['ACCURACY', accuracy() + '%'], ['BEST COMBO', bestCombo]];
-  rows.forEach(([k, v], i) => { txt(k, 120, y + i * 13); txt(String(v), 280, y + i * 13, '#ffd700', 'right'); });
-}
-
-function draw() {
-  ctx.setTransform(S, 0, 0, S, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  if (shake > 0) ctx.translate(Math.round((Math.random() - .5) * 4), Math.round((Math.random() - .5) * 4));
-
-  drawWorld();
-  drawEntities();
-  drawHero();
-  if (state === 'playing' || state === 'paused') drawLabels();
-  for (const p of popups) txt(p.text, p.x, p.y - p.t * 22, p.color, 'center');
-
-  if (state === 'title') {
-    drawPlaque(16);
-    txt(`TOP- ${String(best).padStart(6, '0')}`, W / 2, 102, '#fff', 'center');
-    STAGES.forEach((s, i) => txt(`STAGE ${i + 1}: ${s.name}`, W / 2, 120 + i * 12, '#fff', 'center'));
-    if (blink()) txt('PRESS ENTER TO START', W / 2, 164, '#ffd700', 'center');
-    return;
-  }
-
-  drawHUD();
-  if (state === 'playing') drawPraise();
-
-  if (banner > 0 && state === 'playing') {
-    txt(`STAGE ${stage + 1}`, W / 2, 74, '#fff', 'center', 16);
-    txt(cfg().name, W / 2, 96, '#ffd700', 'center');
-  }
-  if (state === 'paused') {
-    overlay();
-    txt('PAUSED', W / 2, 88, '#fff', 'center', 16);
-    txt('PRESS ESC TO RESUME', W / 2, 116, '#ffd700', 'center');
-  }
-  if (state === 'clear') {
-    overlay(.6);
-    txt(`STAGE ${stage + 1} CLEAR!`, W / 2, 50, RAINBOW[Math.floor(clock * 8) % RAINBOW.length], 'center', 16);
-    txt('BONUS +1000   EXTRA LIFE!', W / 2, 74, '#7cfc00', 'center');
-    txt(`NEXT: ${STAGES[stage + 1].name}`, W / 2, 92, '#fff', 'center');
-    txt(`SCORE ${score}   WPM ${wpm()}   ACC ${accuracy()}%`, W / 2, 112, '#fff', 'center');
-    if (blink()) txt(`PRESS ENTER FOR STAGE ${stage + 2}`, W / 2, 160, '#ffd700', 'center');
-  }
-  if (state === 'win') {
-    overlay(.6);
-    txt('YOU WIN!', W / 2, 44, RAINBOW[Math.floor(clock * 8) % RAINBOW.length], 'center', 16);
-    statRows(74);
-    if (blink()) txt('PRESS ENTER TO PLAY AGAIN', W / 2, 160, '#ffd700', 'center');
-  }
-  if (state === 'over') {
-    overlay(.7);
-    txt('GAME OVER', W / 2, 44, '#fff', 'center', 16);
-    txt(`REACHED STAGE ${stage + 1}`, W / 2, 64, '#ffd700', 'center');
-    statRows(84);
-    if (blink()) txt('PRESS ENTER TO PLAY AGAIN', W / 2, 160, '#ffd700', 'center');
-  }
-}
-
-// ---------- input ----------
-function togglePause() {
-  if (state === 'playing') { state = 'paused'; stopMusic(); }
-  else if (state === 'paused') { state = 'playing'; startMusic(cfg().tempo); }
-  pauseBtn.textContent = state === 'paused' ? 'RESUME' : 'PAUSE';
-}
-
-function onEnter() {
-  if (state === 'title' || state === 'over' || state === 'win') start();
-  else if (state === 'clear') nextStage();
-}
-
-kb.addEventListener('input', () => {
-  const v = kb.value; kb.value = '';
-  ensureAudio();
-  for (const ch of v) handleChar(ch);
-});
-
-addEventListener('keydown', e => {
-  ensureAudio();
-  if (e.key === 'Escape') { togglePause(); e.preventDefault(); return; }
-  if (e.key === 'Enter') { onEnter(); e.preventDefault(); return; }
-  if (e.key === 'Backspace') { releaseLock(); e.preventDefault(); return; }
-  if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && document.activeElement !== kb) {
-    handleChar(e.key);
-    e.preventDefault();
-    kb.focus({ preventScroll: true });
-  }
-});
-
-cv.addEventListener('pointerdown', () => {
-  ensureAudio();
-  kb.focus({ preventScroll: true });
-  onEnter();
-});
-
-document.getElementById('homeBtn').addEventListener('click', () => {
-  window.location.href = 'https://reubenask.github.io/emerald-hills/platform.html';
-});
-const musicBtn = document.getElementById('musicBtn');
-const sfxBtn = document.getElementById('sfxBtn');
-const pauseBtn = document.getElementById('pauseBtn');
-musicBtn.addEventListener('click', () => {
-  ensureAudio();
-  musicOn = !musicOn; musicBtn.textContent = 'MUSIC: ' + (musicOn ? 'ON' : 'OFF');
-  if (musicGain) musicGain.gain.value = musicOn ? 1 : 0;
-  kb.focus({ preventScroll: true });
-});
-sfxBtn.addEventListener('click', () => {
-  sfxOn = !sfxOn; sfxBtn.textContent = 'SFX: ' + (sfxOn ? 'ON' : 'OFF');
-  kb.focus({ preventScroll: true });
-});
-pauseBtn.addEventListener('click', () => { togglePause(); kb.focus({ preventScroll: true }); });
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state === 'playing') togglePause();
-});
-
-// ---------- loop ----------
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000);
-  last = now;
-  update(dt);
-  draw();
-  requestAnimationFrame(frame);
-}
-
-const fontReady = document.fonts ? document.fonts.load(`8px ${FONT}`).catch(() => {}) : Promise.resolve();
-Promise.race([fontReady, new Promise(r => setTimeout(r, 1500))]).then(() => {
-  kb.focus({ preventScroll: true });
-  requestAnimationFrame(frame);
-});
-})();
+live({ title: 'Super Typer', goal: 1000, levels: Object.entries(PACE).map(([k, v]) => [k, v[0]]), start: o => { level = o.level; start(); }, stop: () => { save(); title(); }, score: () => ({ s: s.score }) }); title(); S.run(tick); debug({ tick, type, start, begin, title, set: o => { if (o.level) level = o.level; }, get: () => ({ state, s, E, B, lock, done, stage }) });
 </script>
 </body>
 </html>
