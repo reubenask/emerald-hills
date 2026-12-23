@@ -1,0 +1,5 @@
+The people in this folder were made from the assets bundled with MakeHuman
+(http://www.makehumancommunity.org): body model, skins, eyes, hair and clothes.
+Those assets are released under CC0 1.0 Universal (public domain dedication):
+https://creativecommons.org/publicdomain/zero/1.0/
+They were reshaped, retextured and converted for these games.
