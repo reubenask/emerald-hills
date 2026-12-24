@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Type Breacher</title>
+<title>Harbour Rescue</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;900&family=JetBrains+Mono:wght@500;700&display=swap">
@@ -118,6 +118,7 @@ h2 { font-weight:900; font-size:clamp(44px,7vw,84px); line-height:.9; margin:0 0
 <script type="module">
 import { speak, hush, hold } from './typing-voice.js';
 import * as THREE from 'three';
+import * as EX from './exam-words.js';
 import { live, openLive, LIVE } from './typing-live.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -141,6 +142,7 @@ const noR = s => s.trim().split(/\s+/).filter(w => w[0] !== 'r');
 const T1 = noR(`dock ship crane wave salt bolt chain hook mast fog gull keel deck cargo wire fuse grid lamp gate yard pier tide buoy hull anchor net tug wind cold iron steel valve pump oil jet beam code link node ping scan hack port quay helm knot sail storm flood light noise power spark track vent zone unit east west north under over left black white green amber`);
 const T2 = noR(`harbor signal container freight current breaker circuit network antenna voltage terminal overload lantern captain mooring ballast trigger shelter thunder pressure sensor machine battery channel firewall gantry humidity junction keyboard logistic magnet navigate operator patrol quarter static turbine uplink vessel warning yellow zeppelin engine island jammer lightning midnight`);
 const T3 = noR(`electricity transmission interference hydraulic navigation breakwater generator quarantine malfunction surveillance temperature jurisdiction kilometers lighthouse mechanical observatory perimeter undercurrent ventilation wavelength locomotive destination activation blacksmith commander diagnostics firefighter gyroscope hurricane independent`);
+const E1 = noR(EX.words(1).join(' ')), E2 = noR(EX.words([1, 2]).join(' ')), E3 = noR(EX.words([2, 3]).join(' '));
 const TM = noR(`duck jam pop zap hit ice key low mud nod oak pin sky tap urn van web yes axe bat cut dim elm fix`);
 const RELAY = [
   ['open the cabinet door', 'pull the yellow fuse', 'cut the signal feed'],
@@ -514,13 +516,13 @@ function go(i) {
   si = i; step = { ...script[i], t0: 0, w: -1, q: [], gapT: 1 }; if (step.obj) setObj(step.obj); if (step.say) step.say.forEach(s => say(s));
   if (step.at !== undefined) { u = step.at / N; check = i; }
   if (step.t === 'fight') placeBarrels();
-  if (step.t === 'relay') { const lines = (diff === 'hard' ? RELAY_HARD : RELAY)[step.i]; relay = { lines, li: 0, pos: 0, T: 0, max: lines.join('').length * D.trace + 2, late: false }; SFX.ok(); }
+  if (step.t === 'relay') { const l = EX.sentences([1, [1, 2], [2, 3]][step.i]), a = pick(l), lines = [a, pick(l.filter(x => x !== a))].map(x => diff === 'hard' ? EX.proper(x) : x).concat((diff === 'hard' ? RELAY_HARD : RELAY)[step.i][2]); relay = { lines, li: 0, pos: 0, T: 0, max: lines.join('').length * D.trace + 2, late: false }; SFX.ok(); }
   if (step.t === 'boss') { SFX.alarm(); warn('The Warden'); boss = add('warden', bossWords(), step.ar, V(78, 0, -157)); boss.g.scale.setScalar(1.4); boss.from.set(78, 0, -173); }
   if (step.t === 'end') finish(true);
 }
-function bossWords() { const o = []; const p = [T2, T2, T3, T3]; for (let i = 0; i < 4; i++) for (let j = 0; j < (diff === 'easy' ? 1 : 2); j++) o.push(freshWord(p[i], o)); o.push(CORE); return o; }
+function bossWords() { const o = []; const p = [E1, E2, E2, E3]; for (let i = 0; i < 4; i++) for (let j = 0; j < (diff === 'easy' ? 1 : 2); j++) o.push(freshWord(p[i], o)); o.push(CORE); return o; }
 const local = (ar, fwd, side, y) => { const a = ARENA[ar], p = PTS[a.at], f = V(-Math.sin(a.yaw), 0, -Math.cos(a.yaw)), r = V(Math.cos(a.yaw), 0, -Math.sin(a.yaw)); return p.clone().addScaledVector(f, fwd).addScaledVector(r, side).setY(y); };
-function placeBarrels() { for (const [f, s] of [[15, rnd(-6, -4)], [19, rnd(4, 7)]]) { const t = add('barrel', [freshWord(T2)], step.ar, local(step.ar, f, s, 0)); t.from.copy(t.base); t.enter = 1; } }
+function placeBarrels() { for (const [f, s] of [[15, rnd(-6, -4)], [19, rnd(4, 7)]]) { const t = add('barrel', [freshWord(E1)], step.ar, local(step.ar, f, s, 0)); t.from.copy(t.base); t.enter = 1; } }
 function freshWord(pool, also = []) {
   const firsts = new Set(targets.filter(t => !t.dead).map(t => t.words[t.wi][0])); for (const w of also) firsts.add(w[0]);
   let c = pool.filter(w => !firsts.has(w[0])); if (!c.length) c = T1.concat(T2, TM).filter(w => !firsts.has(w[0])); return pick(c.length ? c : pool);
@@ -532,7 +534,7 @@ function add(type, words, ar, base) {
   scene.add(g); g.position.copy(base); targets.push(t); return t;
 }
 function spawn(type, ar, tier) {
-  const pools = [[T1, T1], [T1, T2], [T1.concat(T2), T2.concat(T3)]][clamp(tier, 0, 2)], side = (Math.random() < .5 ? -1 : 1);
+  const pools = [[E1.concat(T1.slice(0, 15)), E1], [E1, E2], [E2, E3]][clamp(tier, 0, 2)], side = (Math.random() < .5 ? -1 : 1);
   let b, tries = 0; do { b = type === 'skimmer' ? local(ar, rnd(10, 19), rnd(-7.5, 7.5), rnd(2.4, 5.4)) : local(ar, rnd(9, 16), rnd(-6.5, 6.5), 0); } while (tries++ < 24 && targets.some(t => t.base.distanceTo(b) < 4.4));
   const n = type === 'stalker' ? 2 : 1, w = []; for (let i = 0; i < n; i++) w.push(freshWord(pools[n - 1], w)); const t = add(type, w, ar, b);
   if (type === 'skimmer') t.from.copy(b).add(V(side * 9, 14, 0)); else t.from.copy(local(ar, 33, side * 5, 0)); t.g.position.copy(t.from); return t;
@@ -570,7 +572,7 @@ function hitWith(t) {
   if (t.pos >= wordAt(t).length) wordDone(t);
 }
 function wordDone(t) {
-  const w = wordAt(t), sec = Math.max(.2, clock - t.t0), sp = (w.length / 5) / (sec / 60); st.words++;
+  const w = wordAt(t), sec = Math.max(.2, clock - t.t0), sp = (w.length / 5) / (sec / 60); st.words++; EX.note(w);
   if (t.clean) { streak++; pulse = Math.min(10, pulse + 1); if (pulse === 10 && !t._p) SFX.ok(); } st.best = Math.max(st.best, streak);
   const pts = Math.round(w.length * 10 * (1 + Math.min(streak, 20) * .05) * clamp(sp / 40, .6, 2.5)); score += pts; popup(`+${pts}${t.clean && sp > 70 ? ' fast' : ''}`, worldAim(t));
   advance(t); lock = prevLock && !prevLock.dead ? prevLock : null; prevLock = null;
@@ -591,7 +593,7 @@ function kill(t) {
 }
 function typeRelay(ch) {
   const l = relay.lines[relay.li], hard = diff === 'hard', want = l[relay.pos];
-  if ((hard ? ch : ch.toLowerCase()) === want) { good(); SFX.key(); if (++relay.pos >= l.length) { relay.pos = 0; relay.li++; SFX.ok(); score += l.length * 12; spark(relays[step.i].g.position.clone().setY(1.6), 14, 5); if (relay.li >= relay.lines.length) cutRelay(); } } else bad();
+  if ((hard ? ch : ch.toLowerCase()) === want) { good(); SFX.key(); if (++relay.pos >= l.length) { EX.note(l.toLowerCase().replace(/\.$/, '')); relay.pos = 0; relay.li++; SFX.ok(); score += l.length * 12; spark(relays[step.i].g.position.clone().setY(1.6), 14, 5); if (relay.li >= relay.lines.length) cutRelay(); } } else bad();
 }
 function cutRelay() {
   const clean = !relay.late; relay = null; show($('term'), false); setRelay(step.i, true); relayN++; explode(relays[step.i].g.position.clone().setY(2.2), .7); hp = Math.min(100, hp + 40); warn(`Relay ${relayN} of 3 cut`);
@@ -716,7 +718,7 @@ function hud() {
 const seg = (key, opts, cur) => `<div class="seg" role="group">${opts.map(([k, n]) => `<button data-${key}="${k}" aria-pressed="${k === cur}">${n}</button>`).join('')}</div>`;
 function menu(kind) {
   const m = $('menu'); show(m, true); const bk = mode + '-' + diff, stats = `<div class="res"><div>Score<b>${score.toLocaleString()}</b></div><div>Speed<b>${wpm()} wpm</b></div><div>Accuracy<b>${acc()}%</b></div><div>Machines<b>${st.kills}</b></div><div>Longest clean run<b>${st.best}</b></div><div>${mode === 'mission' ? 'Retries' : 'Waves cleared'}<b>${mode === 'mission' ? retries : wave}</b></div></div>`;
-  if (kind === 'title') m.innerHTML = `<div class="card"><h1>Type<span>Breacher</span></h1><p>The harbor's security machines have gone rogue. Cut three relays, bring down the Warden and reach the boat. Your keyboard is the rifle.</p>
+  if (kind === 'title') m.innerHTML = `<div class="card"><h1>Harbour <span>Rescue</span></h1><p>The harbour's security machines have gone rogue. Cut three relays, bring down the Warden and reach the boat. Your keyboard is the rifle.</p>
     <div class="pick"><label>Mode</label>${seg('m', [['mission', 'Mission'], ['holdout', 'Holdout']], mode)}</div><div class="pick"><label>Difficulty</label>${seg('d', Object.entries(DIFF).map(([k, v]) => [k, v.name]), diff)}</div><p style="font-size:17px;margin:0">${mode === 'holdout' ? 'Endless waves on the pier, with supplies every second wave. ' : ''}${D.note}${best[bk] ? ` Best score: ${best[bk].toLocaleString()}.` : ''}</p>
     <button class="go" data-a="start">Deploy</button><dl class="how"><dt>words</dt><dd>Type the word on a machine. Each correct key fires a round.</dd><dt>Arrow keys</dt><dd>Move while you type. Step aside to dodge shots.</dd><dt>reload</dt><dd>Type it early for 50 points. An empty rifle reloads itself.</dd><dt>Space</dt><dd>Duck when a red bar fills, to dodge the shot.</dd><dt>Enter</dt><dd>Shock pulse, after 10 clean words.</dd><dt>Backspace</dt><dd>Let go of a target.</dd></dl><p style="font-size:13px;margin:.6em 0 0">Voices by elevenlabs.io</p></div>`;
   if (kind === 'pause') m.innerHTML = `<div class="card"><h2>Paused</h2><button class="go" data-a="resume">Resume</button><button class="go alt" data-a="title">Quit to title</button></div>`;
@@ -728,7 +730,7 @@ function act(a) {
   if (a === 'start') start(); if (a === 'resume') pause(false); if (a === 'title') { clearField(); state = 'title'; paused = false; show($('hud'), false); $('hurt').style.opacity = 0; $('cover').style.opacity = 0; menu('title'); }
   if (a === 'retry' || a === 'title') hush(); if (a === 'retry') { clearField(); retries++; score = Math.round(score * .8); hp = 100; mag = magMax; reloadT = 0; streak = 0; if (script[check].t === 'relay' && relays[script[check].i].cut) { relayN--; setRelay(script[check].i, false); } radioQ = []; state = 'play'; show($('menu'), false); show($('hud'), true); go(check); $('kb').focus({ preventScroll: true }); }
 }
-function finish(win) { if (LIVE.on && !win) { state = 'dead'; setTimeout(() => LIVE.on && act('retry'), 0); return; } const k = mode + '-' + diff; if (win || mode === 'holdout') { if (score > (best[k] || 0)) { best[k] = score; try { localStorage.setItem('type-breacher', JSON.stringify(best)); } catch (e) {} } } state = win ? 'win' : 'dead'; clearField(); show($('hud'), false); $('hurt').style.opacity = win ? 0 : .5; $('cover').style.opacity = 0; menu(win ? 'win' : 'dead'); if (win) SFX.ok(); }
+function finish(win) { if (LIVE.on && !win) { state = 'dead'; setTimeout(() => LIVE.on && act('retry'), 0); return; } const k = mode + '-' + diff; if (win || mode === 'holdout') { if (score > (best[k] || 0)) { best[k] = score; try { localStorage.setItem('type-breacher', JSON.stringify(best)); } catch (e) {} } } state = win ? 'win' : 'dead'; clearField(); show($('hud'), false); $('hurt').style.opacity = win ? 0 : .5; $('cover').style.opacity = 0; LIVE.on ? menu(win ? 'win' : 'dead') : EX.study(() => menu(win ? 'win' : 'dead'), { title: win ? 'Words from this mission' : 'Good try!', ok: win, sound: () => sfxOn }); if (win) SFX.ok(); }
 function pause(on) { if (state !== 'play' || paused === on) return; paused = on; hold(on); if (on) menu('pause'); else { show($('menu'), false); $('kb').focus({ preventScroll: true }); } $('pauB').textContent = on ? 'RESUME' : 'PAUSE'; }
 
 // ---------- input ----------
@@ -774,7 +776,7 @@ function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; tick(Math.min(raw, .05)); composer.render();
   if (raw < .2 && !document.hidden) { slowN = raw > .026 ? slowN + 1 : Math.max(0, slowN - .6); if (slowN > 70 && good60 < 3) { slowN = 0; good60++; ratio = [1, .8, .65][good60 - 1]; if (good60 === 2) sun.shadow.mapSize.set(1024, 1024), sun.shadow.map?.dispose(), sun.shadow.map = null; resize(); } }
 }
-live({ title: 'Type Breacher', goal: 1500, bar: '#bar', times: [60, 90, 120, 180], levels: Object.entries(DIFF).map(([k, v]) => [k, v.name]), start: o => { diff = o.level; mode = 'holdout'; start(); }, stop: () => { mode = 'mission'; act('title'); }, score: () => ({ s: score }) });
+live({ title: 'Harbour Rescue', goal: 1500, bar: '#bar', times: [60, 90, 120, 180], levels: Object.entries(DIFF).map(([k, v]) => [k, v.name]), start: o => { diff = o.level; mode = 'holdout'; start(); }, stop: () => { mode = 'mission'; act('title'); }, score: () => ({ s: score }) });
 if (location.hostname === 'localhost') window.__b = { get: () => ({ state, hp, mag, score, st, lock, targets, step, sx, sf, bolts, reloadT, relay, clock, cam: camera.position }), type, tick, act, set: o => { if ('mag' in o) mag = o.mag; if (o.mode) mode = o.mode; if (o.diff) diff = o.diff; } };
 resize(); menu('title'); requestAnimationFrame(frame);
 </script>

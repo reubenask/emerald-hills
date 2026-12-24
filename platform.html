@@ -3377,57 +3377,74 @@
     const markingModeOptions = Object.entries(markingModeLabels);
     const typingGames = [
       {
-        title: "Type Void",
-        file: "typing-game.html",
-        description: "Ride a hot-air balloon above the clouds and pop balloons by typing their words. Play alone, with a friend, in a group or in a tournament."
+        level: "Exam practice",
+        title: "Typing Coach",
+        file: "typing-game_typing-coach.html",
+        description: "Take a one-minute speed test, type what you hear, and practise timed writing for TOEFL and IELTS."
       },
       {
-        title: "RunType Sprint",
+        level: "Starter",
+        title: "Balloon Pop",
+        file: "typing-game.html",
+        description: "Ride a hot-air balloon above the clouds and pop balloons by typing their words, phrases and sentences. Play alone, with a friend, in a group or in a tournament."
+      },
+      {
+        level: "Starter",
+        title: "RunType",
         file: "typing-game_runner.html",
         description: "Race Zara and Max down the track. Type each word to leap the hurdles, but mistakes cost points. Play alone, with a friend, in a group or in a tournament."
       },
       {
-        title: "AI Typing Race",
+        level: "Starter",
+        title: "Typing Grand Prix",
         file: "typing-game_ai-race.html",
-        description: "Drive a race car by typing accurately, and beat the robots Nova and Bolt. Play alone, with a friend, in a group or in a tournament."
+        description: "Drive a race car by typing exam sentences accurately, and beat the robots Nova and Bolt. Play alone, with a friend, in a group or in a tournament."
       },
       {
-        title: "Super Type",
-        file: "typing-game_super-typer.html",
-        description: "Run with T through three worlds: stomp critters, hit ? blocks and grab coins by typing. Play alone, with a friend, in a group or in a tournament."
-      },
-      {
-        title: "Type Kombat",
-        file: "typing-game_type-kombat.html",
-        description: "Pick a fighter and battle by typing. Faster, cleaner typing hits harder. Play alone, with a friend, in a group or in a tournament."
-      },
-      {
-        title: "Type Commando",
-        file: "typing-game_type-commando.html",
-        description: "Run-and-gun action: type words to clear three bright stages and their bosses. Play alone, with a friend, in a group or in a tournament."
-      },
-      {
-        title: "Type Breacher",
-        file: "typing-game_type-breacher.html",
-        description: "Clear a harbour of rogue machines. Type to shoot, and use the arrow keys to move and dodge. Play alone, with a friend, in a group or in a tournament."
-      },
-      {
-        title: "TypeBoard",
-        file: "typing-game_typeboard.html",
-        description: "Ride a longboard down to the beach at sunset. Type a word to pick your lane, slide the bends and land tricks. Play alone, with a friend, in a group or in a tournament."
-      },
-      {
+        level: "Starter",
         title: "Captain Type",
         file: "typing-game_captain-type.html",
         description: "Fly your own plane from country to country. Type to take off, dodge storms and land, hear each country's story and fill your passport. Play alone, with a friend, in a group or in a tournament."
       },
       {
+        level: "Skilled",
+        title: "Super Type",
+        file: "typing-game_super-typer.html",
+        description: "Run with T through three worlds: stomp critters, hit ? blocks and grab coins by typing. Play alone, with a friend, in a group or in a tournament."
+      },
+      {
+        level: "Skilled",
+        title: "Sunset Skate",
+        file: "typing-game_typeboard.html",
+        description: "Ride a longboard down to the beach at sunset. Type a word to pick your lane, slide the bends and land tricks. Play alone, with a friend, in a group or in a tournament."
+      },
+      {
+        level: "Skilled",
         title: "Type Trader",
         file: "typing-game_type-trader.html",
         description: "Buy cheap, sail to another port, sell for more, and finish richer than your rivals. Play alone, with a friend, in a group or in a tournament."
+      },
+      {
+        level: "Expert",
+        title: "Type Fighter",
+        file: "typing-game_type-kombat.html",
+        description: "Pick a fighter and battle by typing. Faster, cleaner typing hits harder. Play alone, with a friend, in a group or in a tournament."
+      },
+      {
+        level: "Expert",
+        title: "Type Commando",
+        file: "typing-game_type-commando.html",
+        description: "Run-and-gun action: type words to clear three bright stages and their bosses. Play alone, with a friend, in a group or in a tournament."
+      },
+      {
+        level: "Expert",
+        title: "Harbour Rescue",
+        file: "typing-game_type-breacher.html",
+        description: "Clear a harbour of rogue machines. Type to shoot, and use the arrow keys to move and dodge. Play alone, with a friend, in a group or in a tournament."
       }
     ];
-
+    const typingLevels = [["Exam practice", "Speed, listening and writing for TOEFL and IELTS"], ["Starter", "Easy pace. Start here"], ["Skilled", "You can type without looking at every key"], ["Expert", "Fast and full of action"]];
+    const typingGroups = (gridClass, card) => typingLevels.map(([level, note]) => `<h2 style="margin:26px 0 4px">${level}</h2><p style="margin:0 0 12px">${note}</p><div class="${gridClass}">${typingGames.filter((game) => game.level === level).map(card).join("")}</div>`).join("");
     const seededStudentAccounts = [
       { name: "Miumiu", username: "miumiu", email: "miumiu@emeraldhills.local", password: "EH-Miumiu-7526", gender: "female", accountId: "EH-STU-2009", program: "Primary", className: "Primary Step 2", score: 57, exams: 57, workMetrics: { homework: 75, exercises: 75 } },
       { name: "Mingyuan", username: "mingyuan", email: "mingyuan@emeraldhills.local", password: "EH-Mingyuan-6349", gender: "male", accountId: "EH-STU-2013", program: "Primary", className: "Primary Step 2", score: 42, exams: 42 },
@@ -5911,8 +5928,7 @@ Currently improving: Yaya's reading shows the most obvious progress, and her lis
         <div class="public-panel">
           <h1>Typing Centre</h1>
           <p>Choose a typing game and practice speed, accuracy, and keyboard confidence. This area is open to guests and registered students.</p>
-          <div class="public-grid">
-            ${typingGames.map((game) => `
+          ${typingGroups("public-grid", (game) => `
               <article class="gallery-item">
                 <div class="gallery-item-body">
                   <h3>${escapeHtml(game.title)}</h3>
@@ -5924,8 +5940,7 @@ Currently improving: Yaya's reading shows the most obvious progress, and her lis
                   <a class="primary-btn" href="${escapeHtml(game.file)}?guest=typing-centre">Play game</a>
                 </div>
               </article>
-            `).join("")}
-          </div>
+            `)}
         </div>
       `;
     }
@@ -7480,8 +7495,7 @@ Currently improving: Yaya's reading shows the most obvious progress, and her lis
     function renderTypingCentre() {
       $("#typingCentre").innerHTML = `
         ${pageHeader("Typing Centre", "打字练习中心", `${currentUser.name} · Student ID ${ensureCurrentStudentId()} · Choose a typing game and practice anytime.`)}
-        <div class="grid">
-          ${typingGames.map((game) => `
+        ${typingGroups("grid", (game) => `
             <article class="card">
               <h3>${game.title}</h3>
               <p>${game.description}</p>
@@ -7491,8 +7505,7 @@ Currently improving: Yaya's reading shows the most obvious progress, and her lis
               </div>
               <a class="primary-btn" href="${game.file}?student=${encodeURIComponent(currentUser.studentId)}">Play game</a>
             </article>
-          `).join("")}
-        </div>
+          `)}
       `;
     }
 

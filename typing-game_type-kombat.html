@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Type Kombat</title>
+<title>Type Fighter</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -181,6 +181,7 @@ import { body, loft, std as bstd } from './typing-body.js';
 import { speak, hush, hold } from './typing-voice.js';
 import { loadPeople, actor } from './typing-people.js';
 const gotPeople = loadPeople(['fight-ninja', 'fight-monk', 'fight-lord'], ['m1', 'm2']);
+import * as EX from './exam-words.js';
 import { live, openLive, LIVE } from './typing-live.js';
 
 const $ = id => document.getElementById(id);
@@ -196,7 +197,7 @@ const ROUND_TIME = 60;
 
 // ---------- words ----------
 const T1 = `jab hit kick duck dodge fist palm chop fury rage claw fang bite clan duel fire ice bolt rock wind wave storm iron steel gold jade moon sun star dark light bold brave fast quick swift calm focus power heart mind soul will grit sword blade spear bow staff fan shield arrow skull bone flame smoke ash dust sand snow rain fog mist cave tomb gate wall tower king queen lord monk ninja tiger crane snake dragon eagle wolf bear hawk lion fox bull frog spin flip jump roll leap rush dash grab throw slam block guard parry stomp crush smash break shake`.split(/\s+/);
-const T2 = `combat fighter warrior battle shadow thunder lightning tornado volcano glacier blizzard phoenix serpent scorpion temple shrine arena kombat master student honor courage victory defeat fatal mortal ancient legend mystic portal realm empire throne champion tournament challenge strength balance spirit energy uppercut roundhouse sweep counter combo special finish brutal savage silent hidden frozen burning electric venom poison crystal emerald crimson golden silver obsidian`.split(/\s+/);
+const T2 = `combat fighter warrior battle shadow thunder lightning tornado volcano glacier blizzard phoenix serpent scorpion temple shrine arena master student honor courage victory defeat fatal mortal ancient legend mystic portal realm empire throne champion tournament challenge strength balance spirit energy uppercut roundhouse sweep counter combo special finish brutal savage silent hidden frozen burning electric venom poison crystal emerald crimson golden silver obsidian`.split(/\s+/);
 const T3 = `invincible unstoppable lightning devastating tournament annihilate thunderbolt earthquake whirlwind hurricane spectacular legendary relentless fearless explosive meditation discipline concentrate determined powerful knowledge perfection excellent magnificent`.split(/\s+/);
 const PHRASES = ['iron fist', 'dragon kick', 'flying knee', 'tiger claw', 'storm punch', 'shadow step', 'crane wing', 'rising sun', 'spinning heel', 'thunder palm', 'never give up', 'fight with honor', 'stay focused'];
 const BLOCKW = T1.filter(w => w.length >= 3 && w.length <= 6);
@@ -286,16 +287,7 @@ const SFX = {
   select: () => tone(660, 990, .08, 'square', .05),
 };
 function say(text) {
-  if (sfxOn) speak(text, { fallback: () => robotSay(text) });
-}
-function robotSay(text) {
-  if (!window.speechSynthesis) return;
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.pitch = .2; u.rate = .8; u.volume = 1;
-    speechSynthesis.speak(u);
-  } catch (e) {}
+  if (sfxOn) speak(text);
 }
 const BASS = [45, 45, 57, 45, 48, 45, 52, 45, 43, 43, 55, 43, 47, 43, 50, 52];
 const music = { step: 0, next: 0, timer: null };
@@ -604,7 +596,8 @@ const headPos = f => new THREE.Vector3(f.x + f.off * f.dir, 2.5 * (f.def.size ||
 function genWord() {
   const L = stage, r = Math.random();
   let pool = r < .55 - L * .08 ? T1 : r < .92 - L * .04 ? T2 : T3;
-  if (L >= 1 && Math.random() < .06 + L * .03) pool = PHRASES;
+  // the first fights use exam words, the later ones short phrases with the same words
+  if (Math.random() < .8) pool = [() => EX.words(1), () => EX.words([1, 2]), () => EX.phrases(1), () => EX.phrases([1, 2]), () => EX.words([2, 3]), () => EX.phrases([2, 3])][Math.min(L, 5)]();
   let w;
   do { w = pick(pool); } while (w === nextWord || (attack && w === attack.text));
   return w;
@@ -726,7 +719,8 @@ function finisherDone(success) {
     after(3, matchWon);
   }
 }
-function matchWon() {
+function matchWon() { if (LIVE.on) return nextMatch(); EX.study(nextMatch, { title: 'You won the fight!', sound: () => sfxOn }); }
+function nextMatch() {
   stage++;
   if (stage >= ladder.length) { if (LIVE.on) { stage = 0; return startMatch(); } state = 'champion'; stateT = 0; saveBest(); renderScreen(); say('You are the champion. Excellent!'); }
   else startMatch();
@@ -767,6 +761,7 @@ function handleChar(ch) {
   }
 }
 function strike(a) {
+  EX.note(a.text);
   const def = player.def, len = a.text.length;
   const dt = Math.max(.08, clock - a.t0);
   const wpmW = a.n >= 2 ? (a.n - 1) / dt * 12 : 40;
@@ -1017,7 +1012,7 @@ function statsHTML() {
 function renderScreen() {
   let h = '';
   if (state === 'title') {
-    h = `<div class="center"><div class="logo1 stroke">TYPE</div><div class="logo2">KOMBAT</div>
+    h = `<div class="center"><div class="logo1 stroke">TYPE</div><div class="logo2">FIGHTER</div>
       <div class="howto">Type words to <b>attack</b> · Faster typing = <b>harder hits</b><br>No mistakes = <b>combos</b> · Red word? Type it to <b>block!</b></div>
       <div class="prompt stroke">PRESS ENTER</div>${best ? `<div class="muted">Best score ${best}</div>` : ''}<div style="font-size:13px;margin-top:.7em;color:#17324d">Voices by elevenlabs.io</div></div>`;
   } else if (state === 'select') {
@@ -1053,7 +1048,7 @@ function onEnter() {
   if (state === 'title') { goSelect(); SFX.select(); }
   else if (state === 'select') { SFX.select(); startRun(); }
   else if (state === 'vs') { timers.length = 0; startRound(); }
-  else if (state === 'gameover') { score = Math.floor(score / 2); startMatch(); }
+  else if (state === 'gameover') EX.study(() => { score = Math.floor(score / 2); startMatch(); }, { title: 'Good try!', ok: false, sound: () => sfxOn });
   else if (state === 'champion') goTitle();
 }
 function togglePause() {
@@ -1110,7 +1105,7 @@ musicBtn.addEventListener('click', () => {
 });
 sfxBtn.addEventListener('click', () => {
   sfxOn = !sfxOn; sfxBtn.textContent = 'SFX: ' + (sfxOn ? 'ON' : 'OFF');
-  if (!sfxOn) { hush(); window.speechSynthesis?.cancel(); }
+  if (!sfxOn) { hush(); }
   kb.focus({ preventScroll: true });
 });
 pauseBtn.addEventListener('click', () => { togglePause(); kb.focus({ preventScroll: true }); });
@@ -1128,7 +1123,8 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
-live({ title: 'Type Kombat', lead: 4, goal: 3000, bar: '.btns', bottom: true, times: [60, 90, 120, 180], levels: [[0, 'Easy'], [2, 'Normal'], [4, 'Hard']], start: o => { startRun(); stage = +o.level; startMatch(); }, stop: () => { saveBest(); timers.length = 0; clearFx(); banner = null; bannerEl.className = 'hidden'; goTitle(); }, score: () => ({ s: score }) });
+if (location.hostname === 'localhost') window.__g = { get: () => ({ state, stage, attack }), won: matchWon, over: gameOver, at: n => { startRun(); stage = n; startMatch(); timers.length = 0; startRound(); } };
+live({ title: 'Type Fighter', lead: 4, goal: 3000, bar: '.btns', bottom: true, times: [60, 90, 120, 180], levels: [[0, 'Easy'], [2, 'Normal'], [4, 'Hard']], start: o => { startRun(); stage = +o.level; startMatch(); }, stop: () => { saveBest(); timers.length = 0; clearFx(); banner = null; bannerEl.className = 'hidden'; goTitle(); }, score: () => ({ s: score }) });
 await gotPeople.catch(() => loadPeople(['fight-ninja', 'fight-monk', 'fight-lord'], ['m1', 'm2'])); // one more try if the connection dropped
 document.getElementById('wait').remove();
 makePortraits();

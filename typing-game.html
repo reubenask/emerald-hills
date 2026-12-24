@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Type Void</title>
+<title>Balloon Pop</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -15,6 +15,7 @@ import { live, openLive, LIVE } from './typing-live.js';
 import { teach, warm } from './typing-teacher.js';
 import { COUNTRIES } from './travel-data.js';
 import { WORDS, SAY } from './word-data.js';
+import { words, phrases, sentences, proper, note, fresh as freshWords, study, listHTML } from './exam-words.js';
 
 // ---------- words ----------
 const W = s => s.trim().split(/\s+/);
@@ -24,11 +25,12 @@ const HARD = W(`adventure beautiful celebrate dictionary environment fantastic g
 const VOID = ['above the clouds', 'a gentle breeze', 'bright blue sky', 'chasing rainbows', 'drifting very high', 'every little star', 'floating islands', 'golden morning light', 'higher and higher', 'in the open air', 'just keep typing', 'kites in the wind', 'look at the view', 'magic is everywhere', 'never stop dreaming', 'over the mountains', 'paint the sunset', 'quiet as a cloud', 'ride the warm wind', 'sail across the sky', 'the whale is singing', 'under the moon', 'very far from home', 'we can fly', 'you are amazing', 'zoom past the sun'];
 const DIFF = {
   easy: { n: 'Easy', pool: [EASY], rise: .62, max: 3, gap: 2.1, k: 1 }, normal: { n: 'Normal', pool: [EASY, MED], rise: .74, max: 4, gap: 1.7, k: 1.6 },
-  hard: { n: 'Hard', pool: [MED, HARD], rise: .8, max: 4, gap: 1.6, k: 2.6 }, void: { n: 'Void', pool: [HARD, VOID], rise: .74, max: 4, gap: 1.7, k: 4 },
+  hard: { n: 'Hard', pool: [MED, HARD], rise: .8, max: 4, gap: 1.6, k: 2.6 }, void: { n: 'Expert', pool: [HARD, VOID], rise: .74, max: 4, gap: 1.7, k: 4 },
 };
 
 // Stages: type enough words before too many balloons fly away. Each stage has harder words and faster balloons.
 const STAGE = { easy: [[EASY], [EASY, MED], [MED]], normal: [[EASY, MED], [MED], [MED, HARD]], hard: [[MED, HARD], [HARD], [HARD, HARD, VOID]], void: [[HARD, HARD, VOID], [HARD, VOID], [HARD, VOID, VOID]] }, SPEED = [1, 1.15, 1.3], LOST = 10;
+const EXAM = { easy: [() => words(1), () => phrases(1), () => sentences(1)], normal: [() => words([1, 2]), () => phrases([1, 2]), () => sentences([1, 2])], hard: [() => words([2, 3]), () => phrases([2, 3]), () => sentences([2, 3])], void: [() => words(3), () => phrases(3), () => sentences(3)] }, isExam = () => mode === 'stage' && kind === 'exam', PACE = [1, .8, .55];
 const MEAN = new Map([...COUNTRIES.flatMap(c => c.pics), ...WORDS].map(w => [w[0], w])), learned = () => store.get('tv2_words', []);
 
 // ---------- world ----------
@@ -59,11 +61,11 @@ mk(G.box(1.45, .95, 1.25, .16), mat('#c98f55', { r: 1 }), 0, 0, 0, ship); for (c
 const pilot = person({ shirt: '#ff7a3d', hat: '#2f63c9', pants: '#2f63c9' }); pilot.position.set(0, -.35, .05); pilot.rotation.y = .75; ship.add(pilot);
 
 // ---------- game ----------
-let stage = 0, len = 100, typed = [], base = null; let mode = 'stage', diff = 'easy', state = 'title', T = [], lock = null, clock = 0, spawn = 0, wind = 1, chT = 0, s, n = 0;
+let kind = store.get('tv2_kind', 'exam'), exPool = null, stage = 0, len = 30, typed = [], base = null; let mode = 'stage', diff = 'easy', state = 'title', T = [], lock = null, clock = 0, spawn = 0, wind = 1, chT = 0, s, n = 0;
 const fresh = () => ({ score: 0, ok: 0, bad: 0, time: 0, words: 0, streak: 0, best: 0, pu: 0, lost: 0, left: mode === 'zen' || mode === 'stage' ? Infinity : +mode, freeze: 0, dbl: 0 }); s = fresh();
 const ui = makeUI({ accent: '#ff5d73', song: SONGS.sky, playing: () => state === 'play', onChar: type, onBack: release, onPause: on => on ? ui.menu(`<h2>Paused</h2><p>The clouds will wait for you.</p><button class="k-go" data-a="main">Keep flying</button><button class="k-go alt" data-a="end">Finish now</button>`, { main: () => ui.pause(false), end: () => { ui.reset(); finish(); } }) : ui.close() });
 const POWER = { freeze: ['Slow wind', '#8fe3ff'], double: ['Double points', '#ffd34d'], burst: ['Pop them all', '#b48cff'] };
-function word() { const used = new Set(T.map(t => t.w[0])); for (let i = 0; i < 60; i++) { const w = pick(pick(mode === 'stage' ? STAGE[diff][stage] : DIFF[diff].pool)); if (!used.has(w[0]) && !T.some(t => t.w === w)) return w; } return null; }
+function word() { const used = new Set(T.map(t => t.w[0])); for (let i = 0; i < 60; i++) { const w = pick(isExam() ? (exPool ||= EXAM[diff][stage]()) : pick(mode === 'stage' ? STAGE[diff][stage] : DIFF[diff].pool)); if (!used.has(w[0]) && !T.some(t => t.w === w)) return w; } return null; }
 function add() {
   const w = word(); if (!w) return; const gold = Math.random() < .13 && s.words > 3 ? pick(Object.keys(POWER)) : null, g = new THREE.Group(), c = gold ? POWER[gold][1] : CONF[n++ % CONF.length], b = balloon(c, gold ? 1.15 : .95); g.add(b);
   if (gold) mk(starGeo(.42, .12), mat('#fff', { e: '#ffe27a', ei: .5 }), 0, 0, 1.05, g); else { mk(G.box(.62, .5, .5, .08), mat(pick(['#fff', '#ffe27a', '#c9f2ff'])), 0, -2.55, 0, g); mk(G.box(.14, .52, .52, .03), mat(c), 0, -2.55, 0, g); }
@@ -77,7 +79,7 @@ function type(ch) {
 }
 function miss() { s.bad++; s.streak = 0; sfx.bad(); ui.err(); }
 function hit(t, free) {
-  T = T.filter(x => x !== t); t.el.remove(); s.words++; typed.push(t.w); if (t.clean || free) { s.streak++; s.best = Math.max(s.best, s.streak); } const pts = Math.round(t.w.length * 10 * (1 + Math.floor(s.streak / 5) * .5) * (s.dbl > 0 ? 2 : 1) * DIFF[diff].k); s.score += pts; chT = .7;
+  T = T.filter(x => x !== t); t.el.remove(); s.words++; typed.push(t.w); if (isExam()) note(t.w); if (t.clean || free) { s.streak++; s.best = Math.max(s.best, s.streak); } const pts = Math.round(t.w.length * 10 * (1 + Math.floor(s.streak / 5) * .5) * (s.dbl > 0 ? 2 : 1) * DIFF[diff].k); s.score += pts; chT = .7;
   const a = ship.position.clone().add(V(.6, .8, .4)), star = mk(starGeo(.34, .1), mat('#ffd34d', { e: '#ffb300', ei: .6 }), 0, 0, 0, null, false); fx(scene, star, .2, (o, k) => { o.position.lerpVectors(a, t.g.position, k); o.rotation.z += .5; });
   setTimeout(() => { scene.remove(t.g); confetti(scene, t.g.position, 24, 8); sfx.pop(); const [x, y] = toScreen(t.g.position, camera); ui.pop('+' + pts.toLocaleString(), x, y); }, 190);
   if (s.streak && s.streak % 5 === 0) { ui.big(s.streak + ' in a row!'); sfx.good(s.streak / 5); }
@@ -85,22 +87,23 @@ function hit(t, free) {
 }
 function clear() { T.forEach(t => { scene.remove(t.g); t.el.remove(); }); T = []; lock = null; }
 function start() { base = null; stage = 0; go(); }
-function resume() { const v = store.get('tv2_save'); if (!v) return start(); mode = 'stage'; diff = v.diff; len = v.len; stage = v.stage; base = v.sum; go(); }
+function resume() { const v = store.get('tv2_save'); if (!v) return start(); mode = 'stage'; diff = v.diff; len = v.len; kind = v.kind || 'easy'; stage = v.stage; base = v.sum; go(); }
 const add2 = (a, b) => a ? { ...b, ...Object.fromEntries(['score', 'ok', 'bad', 'time', 'words', 'pu'].map(k => [k, a[k] + b[k]])), best: Math.max(a.best, b.best) } : b;
-function go() { typed = []; clear(); s = fresh(); ui.close(); ui.reset(); ui.hud(true); state = 'count'; let c = 3; const f = () => { if (state !== 'count') return; ui.big(c || (mode === 'stage' ? 'Stage ' + (stage + 1) : 'Fly!')); sfx.tick(!c); if (c--) setTimeout(f, 750); else { state = 'play'; spawn = 0; store.set('tv2_sess', store.get('tv2_sess', 0) + 1); ui.kb.focus({ preventScroll: true }); } }; f(); }
+const need = () => kind === 'exam' ? [len, Math.round(len * .6), Math.round(len * .4)][stage] : len;
+function go() { typed = []; exPool = null; freshWords(); clear(); s = fresh(); ui.close(); ui.reset(); ui.hud(true); state = 'count'; let c = 3; const f = () => { if (state !== 'count') return; ui.big(c || (mode === 'stage' ? 'Stage ' + (stage + 1) : 'Fly!')); sfx.tick(!c); if (c--) setTimeout(f, 750); else { state = 'play'; spawn = 0; store.set('tv2_sess', store.get('tv2_sess', 0) + 1); ui.kb.focus({ preventScroll: true }); } }; f(); }
 // the end of a stage: the teacher explains some of the words you typed, new ones first
 function stageEnd(ok) {
   if (state !== 'play') return; state = 'lesson'; clear(); ui.hud(false); if (ok) { sfx.win(); confetti(scene, V(2, 3, 0), 60, 13); }
-  const L = learned(), seen = [...new Set(typed)].filter(w => MEAN.has(w)).sort(() => Math.random() - .5).sort((a, b) => L.includes(a) - L.includes(b)).slice(0, 4).map(w => MEAN.get(w)); store.set('tv2_words', [...new Set([...L, ...seen.map(w => w[0])])]);
-  if (ok) { base = add2(base, s); if (stage < 2) store.set('tv2_save', { diff, len, stage: stage + 1, sum: base }); else store.del('tv2_save'); }
+  const L = learned(), seen = [...new Set(typed)].filter(w => MEAN.has(w)).sort(() => Math.random() - .5).sort((a, b) => L.includes(a) - L.includes(b)).slice(0, 4).map(w => MEAN.get(w)); if (kind !== 'exam') store.set('tv2_words', [...new Set([...L, ...seen.map(w => w[0])])]);
+  if (ok) { base = add2(base, s); if (stage < 2) store.set('tv2_save', { diff, len, kind, stage: stage + 1, sum: base }); else store.del('tv2_save'); }
   const next = () => {
     if (ok && stage === 2) { s = base; state = 'play'; return finish(); } state = 'panel'; const st = ui.res([['Words', s.words], ['Words a minute', wpmOf(s)], ['Accuracy', accOf(s) + '%'], ['Score', (ok ? base : s).score.toLocaleString()]]);
-    if (ok) ui.menu(`<h2>Stage ${stage + 1} complete!</h2><p>Stage ${stage + 2} has harder words and faster balloons.</p>${st}<button class="k-go" data-a="main">Start stage ${stage + 2}</button><button class="k-go alt" data-a="menu">Menu</button>`, { main: () => { stage++; go(); }, menu: title });
-    else ui.menu(`<h2>${LOST} balloons flew away</h2><p>You typed ${s.words} of ${len} words. Try stage ${stage + 1} again.</p>${st}<button class="k-go" data-a="main">Try again</button><button class="k-go alt" data-a="menu">Menu</button>`, { main: go, menu: title });
+    if (ok) ui.menu(`<h2>Stage ${stage + 1} complete!</h2><p>${kind === 'exam' ? ['Next you will type the words in short phrases.', 'Next you will type them in full sentences.'][stage] : `Stage ${stage + 2} has harder words and faster balloons.`}</p>${st}<button class="k-go" data-a="main">Start stage ${stage + 2}</button><button class="k-go alt" data-a="menu">Menu</button>`, { main: () => { stage++; go(); }, menu: title });
+    else ui.menu(`<h2>${LOST} balloons flew away</h2><p>You popped ${s.words} of ${need()} balloons. Try stage ${stage + 1} again.</p>${st}<button class="k-go" data-a="main">Try again</button><button class="k-go alt" data-a="menu">Menu</button>`, { main: go, menu: title });
   };
-  setTimeout(() => { if (state !== 'lesson') return; if (seen.length) teach({ title: ok ? `Stage ${stage + 1} complete!` : 'Good try!', intro: ok ? SAY.in[stage] : SAY.fail, outro: ok ? SAY.out[stage] : SAY.failOut, words: seen, sound: () => snd.sfx, done: next }); else next(); }, ok ? 1300 : 300);
+  setTimeout(() => { if (state !== 'lesson') return; if (kind === 'exam') study(next, { title: ok ? `Stage ${stage + 1} complete!` : 'Good try!', ok, sound: () => snd.sfx }); else if (seen.length) teach({ title: ok ? `Stage ${stage + 1} complete!` : 'Good try!', intro: ok ? SAY.in[stage] : SAY.fail, outro: ok ? SAY.out[stage] : SAY.failOut, words: seen, sound: () => snd.sfx, done: next }); else next(); }, ok ? 1300 : 300);
 }
-function wordbook() { const L = learned().map(w => MEAN.get(w)).filter(Boolean); ui.menu(`<h2>My words</h2>${L.length ? `<p>You have learned ${L.length} word${L.length === 1 ? '' : 's'}.</p><div style="display:grid;gap:8px;margin-bottom:16px">${L.map(w => `<div style="display:flex;gap:12px;align-items:center"><span style="font-size:32px" aria-hidden="true">${w[1]}</span><span><b>${w[0]}</b><br>${w[2]}</span></div>`).join('')}</div>` : '<p>No words yet. Finish a stage and the teacher will show you some.</p>'}<button class="k-go" data-a="main">Back</button>`, { main: title }); }
+function wordbook() { const L = learned().map(w => MEAN.get(w)).filter(Boolean); ui.menu(`<h2>My words</h2>${kind === 'exam' ? listHTML() : L.length ? `<p>You have learned ${L.length} word${L.length === 1 ? '' : 's'}.</p><div style="display:grid;gap:8px;margin-bottom:16px">${L.map(w => `<div style="display:flex;gap:12px;align-items:center"><span style="font-size:32px" aria-hidden="true">${w[1]}</span><span><b>${w[0]}</b><br>${w[2]}</span></div>`).join('')}</div>` : '<p>No words yet. Finish a stage and the teacher will show you some.</p>'}<button class="k-go" data-a="main">Back</button>`, { main: title }); }
 function finish() {
   if (state !== 'play') return; state = 'done'; clear(); ui.hud(false); const w = wpmOf(s), a = accOf(s), b = store.get('tv2_bests', {}); let rec = false;
   if (s.score && s.score > (b.score || 0)) { b.score = s.score; rec = true; } if (w > (b.wpm || 0)) { b.wpm = w; rec = true; } if (s.best > (b.streak || 0)) b.streak = s.best; store.set('tv2_bests', b);
@@ -111,11 +114,11 @@ function finish() {
 function board() { const L = store.get('tv2_scores', []); ui.menu(`<h2>Top flights</h2>${L.length ? `<table class="k-tab"><tr><th></th><th>Score</th><th>WPM</th><th>Accuracy</th><th>Streak</th><th>Game</th></tr>${L.slice(0, 10).map((r, i) => `<tr><td>${i + 1}</td><td><b>${Number(r.score).toLocaleString()}</b></td><td>${esc(r.wpm)}</td><td>${esc(r.acc)}%</td><td>${esc(r.streak)}</td><td>${esc(r.mode)} ${esc(String(r.diff).toLowerCase())}</td></tr>`).join('')}</table>` : '<p>No flights yet. Take off and set the first score!</p>'}<button class="k-go" data-a="main">Back</button>${L.length ? '<button class="k-go alt" data-a="wipe">Clear scores</button>' : ''}`, { main: title, wipe: () => { if (confirm('Delete all scores and records?')) { ['tv2_scores', 'tv2_bests', 'tv2_sess'].forEach(store.del); board(); } } }); }
 function title() {
   state = 'title'; clear(); ui.reset(); ui.hud(false); const sv = store.get('tv2_save'), b = store.get('tv2_bests', {});
-  ui.menu(`<h1>Type <b>Void</b></h1><p>Float above the clouds and pop balloons by typing their words before they drift away.${b.score ? ` Best score: <b>${b.score.toLocaleString()}</b>.` : ''}</p>
+  ui.menu(`<h1>Balloon <b>Pop</b></h1><p>Float above the clouds and pop balloons by typing their words before they drift away.${b.score ? ` Best score: <b>${b.score.toLocaleString()}</b>.` : ''}</p>
     <div class="k-row"><span>Game</span>${ui.seg('mode', [['stage', '3 stages'], ['30', '30 s'], ['60', '60 s'], ['120', '2 min'], ['zen', 'No clock']], mode)}</div><div class="k-row"><span>Level</span>${ui.seg('diff', Object.entries(DIFF).map(([k, v]) => [k, v.n]), diff)}</div>
-    ${mode === 'stage' ? `<div class="k-row"><span>Words</span>${ui.seg('len', [[30, '30 a stage'], [60, '60'], [100, '100']], len)}</div>` : ''}
+    ${mode === 'stage' ? `<div class="k-row"><span>Words</span>${ui.seg('kind', [['exam', 'TOEFL and IELTS'], ['easy', 'Everyday']], kind)}</div><div class="k-row"><span>Length</span>${ui.seg('len', [[30, 'Short'], [60, 'Medium'], [100, 'Long']], len)}</div>` : ''}
     ${mode === 'stage' && sv ? `<button class="k-go" data-a="main">Continue stage ${sv.stage + 1}</button><button class="k-go alt" data-a="fresh">New game</button>` : '<button class="k-go" data-a="main">Take off</button>'}<button class="k-go alt" data-a="live">Play together</button><button class="k-go alt" data-a="lb">Scores</button><button class="k-go alt" data-a="book">My words</button>
-    <dl class="k-how"><dt>Type a word</dt><dd>to pop that balloon. Clean words build a streak.</dd><dt>Gold label</dt><dd>gives slow wind, double points or a big burst.</dd><dt>Backspace</dt><dd>lets go of a word so you can pick another.</dd></dl><p style="font-size:12px;margin:10px 0 0">Voices by elevenlabs.io.</p>`, { main: mode === 'stage' && sv ? resume : start, fresh: start, book: wordbook, live: openLive, lb: board, seg: (k, v) => { if (k === 'mode') mode = v; else if (k === 'len') len = +v; else diff = v; title(); } }, true);
+    <dl class="k-how"><dt>Type a word</dt><dd>to pop that balloon. Clean words build a streak.</dd><dt>Gold label</dt><dd>gives slow wind, double points or a big burst.</dd><dt>Backspace</dt><dd>lets go of a word so you can pick another.</dd></dl><p style="font-size:12px;margin:10px 0 0">Voices by elevenlabs.io.</p>`, { main: mode === 'stage' && sv ? resume : start, fresh: start, book: wordbook, live: openLive, lb: board, seg: (k, v) => { if (k === 'mode') mode = v; else if (k === 'len') len = +v; else if (k === 'kind') { kind = v; store.set('tv2_kind', v); } else diff = v; title(); } }, true);
 }
 let rainK = 0;
 function tick(dt) {
@@ -124,18 +127,18 @@ function tick(dt) {
   whale.position.x += dt * 2.4; if (whale.position.x > 75) whale.position.x = -75; whale.position.y = 9 + Math.sin(clock * .6) * 1.4; whale.rotation.z = Math.cos(clock * .6) * .1; wt.rotation.z = Math.sin(clock * 1.8) * .35;
   rainK = damp(rainK, play && s.streak >= 8 ? .75 : 0, 1.5, dt); rainM.forEach(m => { m.opacity = rainK; }); rain.visible = rainK > .01;
   if (play) {
-    s.time += dt; s.freeze = Math.max(0, s.freeze - dt); s.dbl = Math.max(0, s.dbl - dt); if (s.freeze <= 0) s.left -= dt; const D = DIFF[diff], sl = (s.freeze > 0 ? .3 : 1) * (mode === 'stage' ? SPEED[stage] : 1); spawn -= dt; if (T.length < D.max && (spawn <= 0 || !T.length)) { add(); spawn = D.gap * rnd(.7, 1.2); }
+    s.time += dt; s.freeze = Math.max(0, s.freeze - dt); s.dbl = Math.max(0, s.dbl - dt); if (s.freeze <= 0) s.left -= dt; const D = DIFF[diff], sl = (s.freeze > 0 ? .3 : 1) * (isExam() ? PACE[stage] : mode === 'stage' ? SPEED[stage] : 1); spawn -= dt; if (T.length < (isExam() ? [D.max, 3, 2][stage] : D.max) && (spawn <= 0 || !T.length)) { add(); spawn = D.gap * rnd(.7, 1.2); }
     for (const t of T) { const fast = t.y < -4.4 ? 5 : 1; t.y += dt * D.rise * t.sp * sl * fast * (1 + Math.min(s.time, 90) * .004); } const gone = T.filter(t => t.y > 7.6); for (const t of gone) { scene.remove(t.g); t.el.remove(); T = T.filter(x => x !== t); if (lock === t) lock = null; s.streak = 0; s.lost++; const [x] = toScreen(t.g.position, camera); ui.pop('Flew away!', x, 110); }
-    if (mode === 'stage') { if (s.words >= len) return stageEnd(true); if (s.lost >= LOST) return stageEnd(false); }
+    if (mode === 'stage') { if (s.words >= need()) return stageEnd(true); if (s.lost >= LOST) return stageEnd(false); }
     if (s.left <= 0) return finish();
-    ui.stats([['Score', s.score.toLocaleString()], ...(mode === 'stage' ? [['Stage', stage + 1 + ' of 3'], ['Words', Math.min(s.words, len) + '/' + len], ['Flew away', s.lost + '/' + LOST]] : [['Time', mode === 'zen' ? '∞' : Math.ceil(s.left)]]), ['WPM', wpmOf(s)], ['Accuracy', accOf(s) + '%'], ['Streak', s.streak + (s.dbl > 0 ? ' ×2' : '')]]); ui.word(lock ? lock.w : null, lock ? lock.pos : 0);
+    ui.stats([['Score', s.score.toLocaleString()], ...(mode === 'stage' ? [['Stage', stage + 1 + ' of 3'], [kind === 'exam' ? ['Words', 'Phrases', 'Sentences'][stage] : 'Words', Math.min(s.words, need()) + '/' + need()], ['Flew away', s.lost + '/' + LOST]] : [['Time', mode === 'zen' ? '∞' : Math.ceil(s.left)]]), ['WPM', wpmOf(s)], ['Accuracy', accOf(s) + '%'], ['Streak', s.streak + (s.dbl > 0 ? ' ×2' : '')]]); ui.word(lock ? lock.w : null, lock ? lock.pos : 0); document.getElementById('kWord').style.cssText = lock && lock.w.length > 24 ? 'font-size:clamp(20px,2.5vw,30px);max-width:92vw' : '';
   }
   for (const t of T) { t.g.position.set(t.x + Math.sin(clock * .9 + t.seed) * .3, t.y, 0); t.g.rotation.z = Math.sin(clock * 1.1 + t.seed) * .07; const k = t === lock ? 1.12 : 1; t.g.scale.setScalar(damp(t.g.scale.x, k, 10, dt)); }
   const narrow = camera.aspect < 1; ship.visible = !(narrow && state === 'title'); ship.position.set((narrow ? -2.6 : state === 'title' ? 5.4 : -6.8) + Math.sin(clock * .4) * .25, (narrow ? -5.6 : -1.2) + Math.sin(clock * .8) * .3, narrow ? 0 : -.5); ship.rotation.z = Math.sin(clock * .7) * .04; ship.scale.setScalar(narrow ? .7 : 1.12); chT -= dt; pose(pilot, chT > 0 ? 'cheer' : state === 'title' ? 'wave' : 'idle', clock * 6, dt);
   camera.position.set(Math.sin(clock * .2) * .3, 1.2, narrow ? 25 : 19); camera.lookAt(0, .3, 0); S.focus(V(0, 0, -4)); stepFx(dt);
   placeLabels(T.map(t => ({ el: t.el, pos: t.g.position, html: ui.spell(t.w, t.pos, false), lock: t === lock, on: t.y > -6.6 && play })), camera, 74, 116);
 }
-warm().catch(() => {}); title(); live({ title: 'Type Void', goal: 1500, lead: 3, levels: Object.entries(DIFF).map(([k, v]) => [k, v.n]), start: o => { diff = o.level; mode = 'zen'; start(); }, stop: () => { finish(); mode = 'stage'; title(); }, score: () => ({ s: s.score }) }); S.run(tick); debug({ tick, type, start, title, finish, ui, stageEnd, resume, get: () => ({ stage, typed, state, T, lock, s }), set: o => { if (o.mode) mode = o.mode; if (o.diff) diff = o.diff; if (o.len) len = o.len; if (o.lost) s.lost = o.lost; } });
+warm().catch(() => {}); title(); live({ title: 'Balloon Pop', goal: 1500, lead: 3, levels: Object.entries(DIFF).map(([k, v]) => [k, v.n]), start: o => { diff = o.level; mode = 'zen'; start(); }, stop: () => { finish(); mode = 'stage'; title(); }, score: () => ({ s: s.score }) }); S.run(tick); debug({ tick, type, start, title, finish, ui, stageEnd, resume, get: () => ({ stage, typed, state, T, lock, s }), set: o => { if (o.mode) mode = o.mode; if (o.diff) diff = o.diff; if (o.len) len = o.len; if (o.kind) kind = o.kind; if (o.lost) s.lost = o.lost; } });
 </script>
 </body>
 </html>

@@ -129,6 +129,7 @@ import { std as bstd } from './typing-body.js';
 import { loadPeople, actor } from './typing-people.js';
 await loadPeople(['cmd-hero', 'cmd-sol']).catch(() => loadPeople(['cmd-hero', 'cmd-sol'])); // one more try if the connection dropped
 document.getElementById('wait').remove();
+import * as EX from './exam-words.js';
 import { live, openLive, LIVE } from './typing-live.js';
 
 // Game logic runs in a 400x225 "arena" coordinate space (y down, ground at 180);
@@ -152,12 +153,13 @@ const W3 = `explosion artillery battalion fortress infantry commander operation 
 const PHR = ['hold the line', 'move move move', 'fire at will', 'take cover', 'lock and load', 'stay sharp', 'mission complete', 'target the core', 'never surrender', 'charge forward'];
 const POWERS = { spread: { label: 'S', name: 'SPREAD GUN', color: '#ff5050' }, rapid: { label: 'R', name: 'RAPID FIRE', color: '#50a0ff' }, shield: { label: 'B', name: 'BARRIER', color: '#ffd040' }, medal: { label: '1UP', name: 'EXTRA LIFE', color: '#40e060' } };
 
+const mixW = (a, b) => [...a, ...b], some = l => l.filter((_, i) => i % 4 === 0);
 const STAGES = [
-  { name: 'JUNGLE', words: W1, boss: 'wall', bossName: 'DEFENSE WALL', bossHp: 110, bossWords: W2,
+  { name: 'JUNGLE', words: mixW(EX.words(1), some(W1)), boss: 'wall', bossName: 'DEFENSE WALL', bossHp: 110, bossWords: EX.phrases(1),
     gap: [2.4, 3.6], quota: 14, bulletSpd: 42, runSpd: [20, 30], fire: [3.5, 5.5], mix: { runner: 4, rifle: 3, turret: 1, drone: 1 } },
-  { name: 'ENEMY BASE', words: W1.concat(W2), boss: 'tank', bossName: 'WAR TANK', bossHp: 150, bossWords: W2.concat(W3),
+  { name: 'ENEMY BASE', words: mixW(EX.words([1, 2]), some(W2)), boss: 'tank', bossName: 'WAR TANK', bossHp: 150, bossWords: EX.phrases([1, 2]),
     gap: [2.0, 3.1], quota: 18, bulletSpd: 50, runSpd: [24, 36], fire: [3.0, 4.6], mix: { runner: 3, rifle: 3, turret: 2, drone: 2 } },
-  { name: 'ALIEN HIVE', words: W2.concat(W3), boss: 'heart', bossName: 'ALIEN HEART', bossHp: 190, bossWords: W3.concat(PHR),
+  { name: 'ALIEN HIVE', words: mixW(EX.words([2, 3]), some(W3)), boss: 'heart', bossName: 'ALIEN HEART', bossHp: 190, bossWords: mixW(EX.phrases([2, 3]), PHR),
     gap: [1.8, 2.7], quota: 22, bulletSpd: 56, runSpd: [28, 42], fire: [2.6, 4.0], mix: { runner: 4, rifle: 2, turret: 2, drone: 3 } },
 ];
 
@@ -718,6 +720,7 @@ function releaseLock() { if (lock) { lock.pos = 0; lock = null; } }
 
 const shotGeo = new THREE.CapsuleGeometry(.07, .5, 4, 8);
 function fire(t) {
+  EX.note(t.word);
   const n = t.word.length;
   const dt = Math.max(.05, clock - (t.t0 || clock));
   const wpm = n > 1 ? (n - 1) / dt * 12 : 60;
@@ -1043,7 +1046,7 @@ function syncLabels() {
     }
     const [ax, ay] = anchor(t);
     const [sx, sy] = toScreen(ax, ay, small ? .3 : 0);
-    el.style.left = clamp(sx, 4, 96) + '%'; el.style.top = clamp(sy, 8, 98) + '%';
+    const hw = t.kind === 'boss' ? (el.offsetWidth / 2 + 6) / (labelsEl.clientWidth || 800) * 100 : 4; el.style.left = clamp(sx, hw, 100 - hw) + '%'; el.style.top = clamp(sy, 8, 98) + '%';
     if (small) setText(el, t.word);
     else {
       const locked = lock === t;
@@ -1108,11 +1111,18 @@ const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'Ar
 function onEnter() {
   if (paused) return;
   if (state === 'title') { SFX.select(); newGame(); }
-  else if (state === 'clear') {
+  else if (state === 'clear') EX.study(nextStage, { title: `Stage ${stageI + 1} clear!`, sound: () => sfxOn });
+  else if (state === 'win') goTitle();
+  else if (state === 'gameover') EX.study(retry, { title: 'Good try!', ok: false, sound: () => sfxOn });
+}
+function nextStage() {
+  {
     if (stageI + 1 < STAGES.length) { stageI++; startStage(); }
     else { state = 'win'; stateT = 0; saveBest(); renderScreen(); }
-  } else if (state === 'win') goTitle();
-  else if (state === 'gameover') { lives = extraLives ? 30 : 3; score = 0; weapon = 'normal'; startStage(); }
+  }
+}
+function retry() {
+  { lives = extraLives ? 30 : 3; score = 0; weapon = 'normal'; startStage(); }
 }
 function goTitle() { state = 'title'; stateT = 0; clearTargets(); buildStage(0); renderScreen(); }
 function togglePause() {
@@ -1177,6 +1187,7 @@ function frame(now) {
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
+if (location.hostname === 'localhost') window.__g = { get: () => ({ state, stageI }), over: gameOver, clear: stageClear, at: n => { newGame(); stageI = n; startStage(); }, boss: startBoss };
 live({ title: 'Type Commando', lead: 3, goal: 2000, bar: '.btns', bottom: true, times: [60, 90, 120, 180], levels: [[0, 'Jungle'], [1, 'City'], [2, 'Coral']], start: o => { newGame(); stageI = +o.level; startStage(); }, stop: () => { saveBest(); goTitle(); }, score: () => ({ s: score }) });
 goTitle();
 kb.focus({ preventScroll: true });

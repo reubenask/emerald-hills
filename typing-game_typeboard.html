@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TypeBoard</title>
+<title>Sunset Skate</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -11,9 +11,10 @@
 <canvas id="gl"></canvas>
 <p id="wait" style="position:fixed;inset:0;margin:0;display:grid;place-items:center;background:linear-gradient(#7fb0de,#ffdcaa);color:#17324d;font:700 24px 'Baloo 2',Arial,sans-serif;z-index:99">Getting the riders ready…</p>
 <script type="module">
-import { THREE, $, V, rnd, pick, clamp, lerp, damp, esc, store, calm, makeStage, mat, flat, G, mk, grp, Tree, coin, grassTex, canvasTex, confetti, puff, fx, stepFx, sfx, tone, noise, SONGS, makeUI, toScreen, placeLabels, wpmOf, accOf, debug, CONF } from './typing-kit.js';
+import { THREE, $, V, rnd, pick, clamp, lerp, damp, esc, store, calm, makeStage, mat, flat, G, mk, grp, Tree, coin, grassTex, canvasTex, confetti, puff, fx, stepFx, sfx, snd, tone, noise, SONGS, makeUI, toScreen, placeLabels, wpmOf, accOf, debug, CONF } from './typing-kit.js';
 import { forest, std } from './typing-body.js';
 import { loadPeople, person, ready } from './typing-people.js';
+import * as EX from './exam-words.js';
 import { live, openLive, LIVE } from './typing-live.js';
 
 // ---------- words ----------
@@ -129,7 +130,7 @@ function build() {
   else { s.lastBend = false; g.kind = 'lanes'; const free = [-1, 0, 1].filter(l => l !== s.plan).sort(() => Math.random() - .5), special = ++s.ln % 3 === 0; const put = (o, l, du = 0, y = 0) => { const a = at(u + du, l * LANE); o.position.copy(a.p); o.position.y += y; o.rotation.y = a.yaw; g.obj.add(o); return o; };
     g.block = s.plan; g.ty = pick(Object.keys(OBST).filter(t => t !== s.lastO)); s.lastO = g.ty; g.ob = put(OBST[g.ty](), s.plan, g.ty === 'van' ? 2 : 0); if (g.ty === 'van') g.ob.rotation.y += Math.PI;
     if (special) { g.ramp = free[0]; const r = put(ramp(), free[0], 0, -.02); r.rotation.y += 0; } else for (let c = 0; c < 5; c++) { const m = put(coin(1), free[0], c * 2.2 - 1, 1); g.coins.push({ m, l: free[0], s: gs + c * 2.2 - 1 }); }
-    g.opts.push(opt(word(WORDS[diff][1], used), { act: special ? 'ramp' : 'coins', lane: free[0] }, 'go2', special ? 'ramp' : 'coins'), opt(word(WORDS[diff][0], used), { act: 'clear', lane: free[1] })); }
+    g.opts.push(opt(word((s.pool ||= EXW())[1], used), { act: special ? 'ramp' : 'coins', lane: free[0] }, 'go2', special ? 'ramp' : 'coins'), opt(word((s.pool ||= EXW())[0], used), { act: 'clear', lane: free[1] })); }
   scene.add(g.obj); gates.push(g); return g;
 }
 const targets = () => { const l = []; if (s.trick) l.push(s.trick); const g = gates.find(g => !g.done && !g.passed); if (g) l.push(...g.opts); return l; };
@@ -140,7 +141,7 @@ function type(ch) {
   if (!t || t.w[t.pos] !== c) { s.bad++; s.streak = 0; s.boost *= .86; s.wob = .5; const e = t ? t.w[t.pos] : ''; if (e) s.miss[e] = (s.miss[e] || 0) + 1; if (s.score) add(-5, '-5', '#ffb3b3'); sfx.bad(); ui.err(); return; }
   alt = null; t.pos++; s.ok++; s.boost += .16; sfx.key(t.pos / t.w.length); if (t.pos < t.w.length) return; s.lock = null; s.streak++; s.help = Math.max(0, s.help - .05); s.best = Math.max(s.best, s.streak); s.boost = Math.min(D().max - D().base, s.boost + 1.4 + t.w.length * .16); const pts = t.w.length * 5 * mult(); sfx.good(Math.min(8, s.streak / 2 | 0));
   if (t.act === 'trick') { const [, kd] = t.tr; s.air && (s.tk = { k: kd, t: 0 }); s.tricks++; add(100 + pts, `${t.w[0].toUpperCase() + t.w.slice(1)}! +${100 + pts}`, '#ffe27a'); t.el.remove(); s.trick = null; return; }
-  const g = gates.find(g => g.opts.includes(t)); g.done = t; if (g.kind === 'lanes') s.plan = t.lane; add(pts); dropOpts(g);
+  EX.note(t.w); const g = gates.find(g => g.opts.includes(t)); g.done = t; if (g.kind === 'lanes') s.plan = t.lane; add(pts); dropOpts(g);
 }
 function crash(txt, n) { s.streak = 0; s.help = Math.min(1, s.help + .34); s.boost = 0; add(-n, `${txt} -${n}`, '#ffb3b3'); sfx.hurt(); }
 function pass(g) {
@@ -151,16 +152,17 @@ function pass(g) {
   for (const b of g.ob.userData.bits || []) { b.getWorldPosition(tmp); const p = tmp.clone(), v = V(rnd(-4, 4), rnd(3, 7), -rnd(3, 9)); scene.attach(b); fx(scene, b, 1.6, (o, k, dt) => { v.y -= 14 * dt; o.position.addScaledVector(v, dt); if (o.position.y < p.y - .7) { o.position.y = p.y - .7; v.y = Math.abs(v.y) * .45; } o.rotation.x += 7 * dt; }); }
 }
 function reset() { gates.forEach(dropGate); gates = []; s.trick?.el.remove(); s = fresh(); riv.forEach((r, i) => { r.s = r.tr = duel ? 0 : 3 + i * 2; r.v = 0; r.ph = i * 2; r.done = 0; r.ahead = false; }); slowmo = 1; }
-function start() { reset(); store.set('typeboardDiff', diff); ui.close(); ui.reset(); ui.hud(true); document.body.classList.add('riding'); state = 'count'; let k = 3; const run = state, f = () => { if (state !== 'count') return; ui.big(k || 'Go!'); sfx.tick(!k); if (k--) setTimeout(f, 700); else { state = 'ride'; s.v = D().base * .7; ui.kb.focus({ preventScroll: true }); } }; f(); }
+function start() { reset(); store.set('typeboardDiff', diff); EX.fresh(); ui.close(); ui.reset(); ui.hud(true); document.body.classList.add('riding'); state = 'count'; let k = 3; const run = state, f = () => { if (state !== 'count') return; ui.big(k || 'Go!'); sfx.tick(!k); if (k--) setTimeout(f, 700); else { state = 'ride'; s.v = D().base * .7; ui.kb.focus({ preventScroll: true }); } }; f(); }
 const weak = () => Object.entries(s.miss).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0].toUpperCase());
+const EXW = () => { const c = t => t.filter(x => x.length < 7), l = t => t.filter(x => x.length > 5), a = EX.words(1), b = EX.words(2), d = EX.words(3); return { easy: [c(a), l(a)], normal: [a, b], hard: [b, d] }[diff]; };
 function finish() {
   state = 'done'; s.place = 1 + riv.filter(r => r.s > s.s).length; gates.forEach(dropOpts); s.trick?.el.remove(); s.trick = s.lock = null; if (s.place === 1) add(duel ? 0 : 300); s.place === 1 ? sfx.win() : sfx.good(3); ui.word(null); for (let i = 0; i < 6; i++) setTimeout(() => confetti(scene, hero.position.clone().add(V(rnd(-4, 4), 4, rnd(-4, 2))), 26, 9), 200 + i * 260); if (duel) return;
   const W = wpmOf(s), a = accOf(s), key = 'typeboardBest_' + diff, b = store.get(key, 0), nb = s.score > b, st = 1 + (a >= 90) + (s.place === 1), wk = weak(); if (nb) store.set(key, s.score);
   const goal = a < 90 ? 'Slow down a little and get 90% accuracy for another star.' : s.place > 1 ? `Finish more words early to stay fast and pass ${riv.filter(r => r.s > s.s).map(r => r.n).join(' and ')}.` : diff !== 'hard' ? `Three stars! Try ${diff === 'easy' ? 'Normal' : 'Hard'} next.` : `Three stars on Hard! Now beat ${Math.max(b, s.score).toLocaleString()} points.`;
-  setTimeout(() => { if (state !== 'done') return; ui.hud(false); document.body.classList.remove('riding'); ui.menu(`<div class="stars" role="img" aria-label="${st} of 3 stars"><b>${'★'.repeat(st)}</b>${'★'.repeat(3 - st)}</div><h2>${['', 'First to the beach!', 'Second place!', 'Third place!'][s.place]}</h2><p>${nb && b ? 'That is your new best score. ' : b ? `Your best score is ${Math.max(b, s.score).toLocaleString()}. ` : ''}${s.slides} slides, ${s.tricks} tricks and ${s.coins} coins.</p>${ui.res([['Score', s.score.toLocaleString()], ['Words a minute', W], ['Accuracy', a + '%']])}${wk.length ? `<p>Your trickiest keys: <b class="x">${wk.map(esc).join(' &nbsp;')}</b></p>` : '<p>Not one wrong key in a word!</p>'}<p class="goal"><b>Next goal:</b> ${goal}</p><button class="k-go" data-a="main">Ride again</button><button class="k-go alt" data-a="live">Challenge a friend</button><button class="k-go alt" data-a="menu">Menu</button>`, { main: start, menu: title, live: openLive }, true); }, 2600);
+  setTimeout(() => { if (state !== 'done') return; ui.hud(false); document.body.classList.remove('riding'); EX.study(() => state === 'done' && ui.menu(`<div class="stars" role="img" aria-label="${st} of 3 stars"><b>${'★'.repeat(st)}</b>${'★'.repeat(3 - st)}</div><h2>${['', 'First to the beach!', 'Second place!', 'Third place!'][s.place]}</h2><p>${nb && b ? 'That is your new best score. ' : b ? `Your best score is ${Math.max(b, s.score).toLocaleString()}. ` : ''}${s.slides} slides, ${s.tricks} tricks and ${s.coins} coins.</p>${ui.res([['Score', s.score.toLocaleString()], ['Words a minute', W], ['Accuracy', a + '%']])}${wk.length ? `<p>Your trickiest keys: <b class="x">${wk.map(esc).join(' &nbsp;')}</b></p>` : '<p>Not one wrong key in a word!</p>'}<p class="goal"><b>Next goal:</b> ${goal}</p><button class="k-go" data-a="main">Ride again</button><button class="k-go alt" data-a="live">Challenge a friend</button><button class="k-go alt" data-a="menu">Menu</button>`, { main: start, menu: title, live: openLive }, true), { title: 'Words from this ride', sound: () => snd.sfx }); }, 2600);
 }
 function title() { state = 'title'; reset(); ui.reset(); ui.hud(false); ui.word(null); document.body.classList.remove('riding'); crowd.forEach(c => c.visible = false); snap = true; const b = store.get('typeboardBest_' + diff, 0);
-  ui.menu(`<h1>Type<b>Board</b></h1><p>Ride a longboard down to the beach before sunset. The word you type is the lane you take.${b ? ` Best score: <b>${b.toLocaleString()}</b>.` : ''}</p><div class="k-row"><span>Level</span>${ui.seg('diff', Object.entries(DIFF).map(([k, v]) => [k, v.n]), diff)}</div><button class="k-go" data-a="main">Drop in</button><button class="k-go alt" data-a="live">Play together</button>`, { main: start, live: openLive, seg: (k, v) => { diff = v; title(); } }, true); }
+  ui.menu(`<h1>Sunset <b>Skate</b></h1><p>Ride a longboard down to the beach before sunset. The word you type is the lane you take.${b ? ` Best score: <b>${b.toLocaleString()}</b>.` : ''}</p><div class="k-row"><span>Level</span>${ui.seg('diff', Object.entries(DIFF).map(([k, v]) => [k, v.n]), diff)}</div><button class="k-go" data-a="main">Drop in</button><button class="k-go alt" data-a="live">Play together</button>`, { main: start, live: openLive, seg: (k, v) => { diff = v; title(); } }, true); }
 
 // ---------- every frame ----------
 const cp = V(), cl = V(), look = V(); let snap = true, roll = 0; const HINT = { lanes: ['Type a word to take that lane', 'The lane you are in is blocked'], bend: ['Type it before the bend to slide', ''], trick: ['Type it before you land', ''] };
@@ -204,7 +206,7 @@ function tick(raw) {
   if (ride) { const L = s.lock, g = gates.find(g => !g.done && !g.passed); let hint = ''; if (s.trick && !s.told.trick) hint = HINT.trick[0]; else if (g && !(s.told[g.kind] > 1)) hint = HINT[g.kind][0]; if (L) ui.word(L.w, L.pos, hint); else if (hint) { show2(hint); } else ui.word(null); if (g && s.g0 !== g) { s.g0 = g; s.told[g.kind] = (s.told[g.kind] || 0) + 1; } } else if (state !== 'done') ui.word(null);
 }
 const C2 = new THREE.Color('#5a6fc0'), C3 = new THREE.Color('#ffb27a'), C4 = new THREE.Color('#ff8a50'), show2 = h => { const e = $('kWord'); e.classList.remove('hidden'); const t = `<small style="font-size:19px;font-weight:700;color:var(--ink)">${h}</small>`; if (e._h !== t) { e._h = t; e.innerHTML = t; } };
-live({ title: 'TypeBoard', goal: 1500, times: [60, 90, 120, 180], levels: Object.entries(DIFF).map(([k, v]) => [k, v.n]),
+live({ title: 'Sunset Skate', goal: 1500, times: [60, 90, 120, 180], levels: Object.entries(DIFF).map(([k, v]) => [k, v.n]),
   start: o => { diff = o.level; lim = o.secs; solo.forEach(r => { r.g.visible = false; r.tag.style.display = 'none'; }); riv = o.players.map((p, i) => { const c = HC[i % 9], g = rider({ who: ['maya', 'leo', 'ana', 'sam', 'mei', 'hero'].filter(ready)[i % ['maya', 'leo', 'ana', 'sam', 'mei', 'hero'].filter(ready).length], top: c, helmet: '#f7f7f7', wheel: c }); scene.add(g); return { g, id: p.i, n: p.name, c, off: [-4.1, 4.1, -1.5, 1.5][i % 4], tr: 0, tag: tagOf() }; }); duel = true; start(); },
   stop: () => { if (riv !== solo) riv.forEach(r => { scene.remove(r.g); r.tag.remove(); }); riv = solo; duel = null; solo.forEach(r => { r.g.visible = true; }); title(); },
   score: () => { const d = state === 'done'; return { s: s.score + (d ? Math.round(Math.max(0, lim - s.time) * 10) : 0), p: clamp(s.s / LEN, 0, 1), d }; }, peers: l => { for (const p of l) { const r = riv.find(r => r.id === p.i); if (r) r.tr = p.p; } } });

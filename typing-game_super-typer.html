@@ -32,6 +32,7 @@
 
 <script type="module">
 import * as THREE from 'three';
+import * as EX from './exam-words.js';
 import { live, LIVE } from './typing-live.js';
 import { forest, loft, std } from './typing-body.js';
 (() => {
@@ -111,11 +112,11 @@ const SENTENCES = [
 // goal = enemies to stomp to clear the stage; speed/interval ramp from start to end of the stage
 const STAGES = [
   { name: 'WORDS',          goal: 12, speed: [24, 34], interval: [3.2, 2.2], maxW: 3, tempo: 132, wrap: 18,
-    pool: p => { const r = Math.random(); return r < p * .35 ? ACADEMIC : r < p ? MEDIUM : SHORT; } },
+    pool: p => { const r = Math.random(); return r < .2 ? SHORT : r < .3 ? ACADEMIC : EX.words(p > .55 ? [1, 2] : 1); } },
   { name: '3-WORD PHRASES', goal: 8,  speed: [22, 27], interval: [6.5, 5.5], maxW: 2, tempo: 140, wrap: 10,
-    pool: () => PHRASES },
+    pool: () => EX.phrases() },
   { name: 'SENTENCES',      goal: 6,  speed: [15, 18], interval: [2, 2],     maxW: 1, tempo: 148, wrap: 18,
-    pool: () => SENTENCES },
+    pool: () => Math.random() < .2 ? SENTENCES : EX.sentences() },
 ];
 
 // ---------- 3D world: one game pixel is 0.1 units, and the z = 0 plane lines up exactly with the 2D layer ----------
@@ -436,6 +437,7 @@ function releaseLock() {
 
 const PRAISE = ['NICE!', 'GOOD JOB!', 'GREAT!', 'SUPER!', 'WELL DONE!'];
 function complete(t) {
+  EX.note(t.word);
   lock = null;
   combo++; bestCombo = Math.max(bestCombo, combo);
   const perfect = t.mistakes === 0;
@@ -738,8 +740,9 @@ function togglePause() {
 }
 
 function onEnter() {
-  if (state === 'title' || state === 'over' || state === 'win') start();
-  else if (state === 'clear') nextStage();
+  const o = { sound: () => sfxOn, title: state === 'over' ? 'Good try!' : 'Words from this stage', ok: state !== 'over' };
+  if (state === 'title') { EX.fresh(); start(); } else if (state === 'over' || state === 'win') EX.study(start, o);
+  else if (state === 'clear') EX.study(nextStage, o);
 }
 
 kb.addEventListener('input', () => {
