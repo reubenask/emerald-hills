@@ -15,11 +15,12 @@ export const along = (a, b, t) => { const w = a.angleTo(b), s = Math.sin(w); ret
 const cloudTex = () => canvasTex(256, 256, g => { for (let i = 0; i < 26; i++) { const a = rnd(0, 6.28), d = rnd(0, 62), x = 128 + Math.cos(a) * d * 1.25, y = 128 + Math.sin(a) * d * .7, r = rnd(22, 52), q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.34)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); } });
 export async function makeGlobe(renderer) {
   const L = new THREE.TextureLoader(), img = n => L.loadAsync(CDN + 'three-globe@2.31.0/example/img/' + n).catch(() => null);
-  const [day, bump, sea, atlas] = await Promise.all([img('earth-blue-marble.jpg'), img('earth-topology.png'), img('earth-water.png'), fetch(CDN + 'world-atlas@2.0.2/countries-50m.json').then(r => r.json()).catch(() => null)]);
-  const g = new THREE.Group(), an = renderer.capabilities.getMaxAnisotropy(); if (day) { day.colorSpace = THREE.SRGBColorSpace; day.anisotropy = an; }
+  const [sea, atlas] = await Promise.all([img('earth-water.png'), fetch(CDN + 'world-atlas@2.0.2/countries-50m.json').then(r => r.json()).catch(() => null)]);
+  const g = new THREE.Group(), an = renderer.capabilities.getMaxAnisotropy(); const plain = canvasTex(4, 4, c => { c.fillStyle = '#4f7a3a'; c.fillRect(0, 0, 4, 4); });
   const arcs = []; if (atlas) { const { scale: [sx, sy], translate: [tx, ty] } = atlas.transform; for (const a of atlas.arcs) { let x = 0, y = 0; arcs.push(a.map(([dx, dy]) => [(x += dx) * sx + tx, (y += dy) * sy + ty])); } }
   const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 1024; const over = new THREE.CanvasTexture(cv); over.colorSpace = THREE.SRGBColorSpace; over.anisotropy = 4;
-  const m = new THREE.MeshStandardMaterial({ color: day ? '#fff' : '#6fae62', map: day, bumpMap: bump, bumpScale: 2.2, roughness: .85, fog: false });
+  const m = new THREE.MeshStandardMaterial({ color: '#fff', map: plain, bumpMap: plain, bumpScale: 2.2, roughness: .85, fog: false });
+  img('earth-blue-marble.jpg').then(t => { if (t) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = an; renderer.initTexture(t); m.map = t; } return img('earth-topology.png'); }).then(t => { if (t) m.bumpMap = t; }); // the game opens with a plain map; the big photo and the hills arrive a little later
   m.onBeforeCompile = s => { s.uniforms.sea = { value: sea }; s.uniforms.over = { value: over }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gUv; varying vec3 gP;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngUv=uv; gP=position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec2 gUv; varying vec3 gP; uniform sampler2D sea, over; float wat=0.;
@@ -39,7 +40,7 @@ vec4 ov=texture2D(over,gUv); diffuseColor.rgb=mix(diffuseColor.rgb,ov.rgb,ov.a);
   // colours a set of countries on the map: { name: colour }
   const NAMES = { 'United Kingdom': 'United Kingdom', 'United States': 'United States of America' }, geoms = atlas ? atlas.objects.countries.geometries : [];
   g.paint = list => { const c = cv.getContext('2d'); c.clearRect(0, 0, 2048, 1024); for (const n in list) { const q = geoms.find(q => q.properties.name === (NAMES[n] || n)); if (!q) continue; c.fillStyle = list[n]; for (const poly of q.type === 'Polygon' ? [q.arcs] : q.arcs) { c.beginPath(); for (const ring of poly) { let k = 0, px = null; for (const id of ring) { const a = id < 0 ? [...arcs[~id]].reverse() : arcs[id]; for (const [lo, la] of a) { let x = (lo + 180) / 360 * 2048; if (px !== null && Math.abs(x - px) > 1024) x += x < px ? 2048 : -2048; c[k++ ? 'lineTo' : 'moveTo'](x, (90 - la) / 180 * 1024); px = x; } } c.closePath(); } c.fill('evenodd'); } } over.needsUpdate = true; };
-  g.spin = dt => { clouds.rotation.y += dt * .006; }; g.hasMap = !!(day && atlas); return g;
+  g.spin = dt => { clouds.rotation.y += dt * .006; }; g.hasMap = !!(sea && atlas); return g;
 }
 export function route(a, b) { const pts = []; for (let i = 0; i <= 60; i++) pts.push(along(a, b, i / 60).multiplyScalar(R + .5 + Math.sin(i / 60 * PI) * 2.2)); return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 90, .11, 6), new THREE.MeshBasicMaterial({ color: '#ff7a1a', fog: false, transparent: true, opacity: .9 })); }
 
