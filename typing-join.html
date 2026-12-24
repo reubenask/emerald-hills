@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Join a game</title>
+<style>body{margin:0;min-height:100vh;background:linear-gradient(#8fd0ff,#e4f6ff)}</style>
+</head>
+<body>
+<script type="module">
+// Takes a room code (from the box on the Typing Centre page) and opens the game that the room is playing.
+import { live, openLive } from './typing-live.js';
+live({ title: 'a typing game', joinOnly: true, levels: [['easy', 'Easy']], start() {}, stop() {}, score: () => ({ s: 0, p: 0, d: false }) });
+if (!new URLSearchParams(location.search).get('room')) openLive();
+</script>
+</body>
+</html>

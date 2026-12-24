@@ -3443,6 +3443,7 @@
         description: "Clear a harbour of rogue machines. Type to shoot, and use the arrow keys to move and dodge. Play alone, with a friend, in a group or in a tournament."
       }
     ];
+    const typingJoinBox = `<form action="typing-join.html" method="get" style="display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;background:#e3f4ea;color:#12382b;border:2px solid #23946f;border-radius:14px;padding:16px 18px;margin:18px 0 6px"><label for="roomCode" style="margin:0;color:#12382b;font-size:17px"><b>Have a room code? Join your friends here</b></label><input id="roomCode" name="room" required minlength="5" maxlength="5" pattern="[A-Za-z0-9]{5}" title="5 letters or numbers" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:130px;padding:11px 14px;border:2px solid #6fae93;border-radius:10px;background:#fff;color:#12382b;font-size:18px;text-transform:uppercase;letter-spacing:.12em;font-weight:700"><button type="submit" class="primary-btn">Join game</button></form>`;
     const typingLevels = [["Exam practice", "Speed, listening and writing for TOEFL and IELTS"], ["Starter", "Easy pace. Start here"], ["Skilled", "You can type without looking at every key"], ["Expert", "Fast and full of action"]];
     const typingGroups = (gridClass, card) => typingLevels.map(([level, note]) => `<h2 style="margin:26px 0 4px">${level}</h2><p style="margin:0 0 12px">${note}</p><div class="${gridClass}">${typingGames.filter((game) => game.level === level).map(card).join("")}</div>`).join("");
     const seededStudentAccounts = [
@@ -5928,6 +5929,7 @@ Currently improving: Yaya's reading shows the most obvious progress, and her lis
         <div class="public-panel">
           <h1>Typing Centre</h1>
           <p>Choose a typing game and practice speed, accuracy, and keyboard confidence. This area is open to guests and registered students.</p>
+          ${typingJoinBox}
           ${typingGroups("public-grid", (game) => `
               <article class="gallery-item">
                 <div class="gallery-item-body">
@@ -7495,6 +7497,7 @@ Currently improving: Yaya's reading shows the most obvious progress, and her lis
     function renderTypingCentre() {
       $("#typingCentre").innerHTML = `
         ${pageHeader("Typing Centre", "打字练习中心", `${currentUser.name} · Student ID ${ensureCurrentStudentId()} · Choose a typing game and practice anytime.`)}
+        ${typingJoinBox}
         ${typingGroups("grid", (game) => `
             <article class="card">
               <h3>${game.title}</h3>
