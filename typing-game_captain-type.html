@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Captain Type</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<style>
+#fade{position:fixed;inset:0;background:#f4fbff;opacity:0;pointer-events:none;transition:opacity .26s;z-index:3}#fade.on{opacity:1}
+#fact{position:fixed;left:14px;top:84px;width:min(410px,calc(100vw - 32px));background:#fff;border-radius:22px;padding:15px 20px 16px;box-shadow:0 5px 0 rgba(23,50,77,.18);z-index:4;font:500 16px/1.45 'Lexend',Verdana,sans-serif;color:#17324d}#fact b{display:block;font:800 25px/1.1 'Baloo 2',Arial,sans-serif}#fact i{font-style:normal;display:block;color:#4b6680;font-size:14px;margin-bottom:5px}
+#kWord{width:max-content}.k-lab small{display:block;font:500 13px/1.2 var(--read);color:var(--soft)}.fuel{display:block;width:92px;height:15px;border-radius:8px;background:#dbe6ee;margin:5px 0 3px;overflow:hidden}.fuel i{display:block;height:100%;border-radius:8px}
+.ask{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}.ask span.o{background:#e8f1f7;border-radius:14px;padding:4px 18px 8px;font-size:.8em}
+.pass{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:9px;margin:12px 0 18px}.pass button{border:2px dashed #b9ccd9;background:#f6fafc;border-radius:14px;min-height:74px;padding:8px 6px;font:700 13px/1.25 var(--read);color:#5d7488}.pass button.got{border:3px solid #c2410c;color:#8f2f08;background:#fff6ee;cursor:pointer;transform:rotate(-2deg)}.pass button.got:nth-child(even){transform:rotate(1.5deg)}.pass button small{display:block;font-weight:500;font-size:12px}
+.wd{font-size:16px;line-height:1.9}.wd span{white-space:nowrap;margin-right:12px}
+@media(max-width:820px){#fact{top:168px;font-size:14px;padding:10px 14px}#fact b{font-size:20px}.fuel{width:64px;height:11px}}
+@media(prefers-reduced-motion:reduce){#fade{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas><div id="fade"></div><div id="fact" class="hidden" aria-live="polite"></div>
+<p id="wait" style="position:fixed;inset:0;margin:0;display:grid;place-items:center;background:linear-gradient(#5aa5ea,#e4f5ff);color:#17324d;font:700 24px 'Baloo 2',Arial,sans-serif;z-index:99">Unfolding the world map…</p>
+<script type="module">
+import { THREE, $, V, rnd, pick, clamp, lerp, damp, esc, store, calm, makeStage, puff, confetti, stepFx, sfx, snd, tone, noise, SONGS, makeUI, placeLabels, wpmOf, accOf, debug, pose } from './typing-kit.js';
+import { loadPeople, runner, ready } from './typing-people.js';
+import { COUNTRIES, TEACH } from './travel-data.js';
+import { makeGlobe, unit, facing, north, along, route, kmOf, jet, field, R } from './typing-world.js';
+import { teach, warm } from './typing-teacher.js';
+import { speak, hush, hold } from './typing-voice.js';
+import { live, openLive, LIVE } from './typing-live.js';
+
+// ---------- settings ----------
+const DIFF = { easy: { n: 'Easy', time: [180, 210, 240], need: [2, 2, 1], wpm: 4, storm: 9, riv: [62, 55] }, normal: { n: 'Normal', time: [150, 180, 210], need: [3, 3, 2], wpm: 9, storm: 6, riv: [44, 38] }, hard: { n: 'Hard', time: [130, 150, 180], need: [4, 4, 3], wpm: 18, storm: 4, riv: [31, 27] } };
+const PREP = [['fuel', 'bags', 'seats', 'doors'], ['fill the tank', 'load the bags', 'close the doors', 'check the map'], ['Please fasten your seat belts.', 'Cabin crew, close the doors.', 'Welcome on board, everyone.']];
+const OFF = ['take off', 'ready for take off', 'We are ready for take off.'], DOWN = ['land', 'wheels down', 'Wheels down, ready to land.'], STORM = [['left', 'right', 'climb', 'dive'], ['turn left', 'climb higher', 'turn right'], ['Hold on tight!', 'Climb above the storm!']], KIND = ['words', 'phrases', 'sentences'];
+const byId = id => COUNTRIES.find(c => c.id === id), U = Object.fromEntries(COUNTRIES.map(c => [c.id, unit(c.ll)]));
+let book = store.get('captainType', { seen: {}, words: {}, best: {}, save: null }), diff = store.get('captainDiff', 'easy'); const keep = () => store.set('captainType', book);
+
+// ---------- scene ----------
+const S = makeStage({ top: '#2f8fe8', bottom: '#dff3ff', fov: 48, shadow: 85, sun: [-.5, .75, .6], fog: [220, 780], sunI: 2.7 }), { scene, camera } = S; camera.far = 2400; Object.assign(S.sun.shadow.camera, { near: -160, far: 300 }); S.sun.shadow.camera.updateProjectionMatrix(); S.sun.shadow.normalBias = .12;
+const J = jet(); scene.add(J); const JD = J.userData, globe = await makeGlobe(S.renderer); globe.position.y = -R; scene.add(globe); let ground = null, mode = 'globe', line = null;
+const RV = [['Zara', '#1f9d6c'], ['Max', '#7c4fd6']].map(([n, c]) => { const g = jet(c, false); g.scale.setScalar(.3); globe.add(g); return { n, c, g, tag: null }; });
+const fold = $('fade'), sky2 = ['#2f78cc', '#a9dcfa'];
+function useGlobe() { mode = 'globe'; globe.visible = true; if (ground) ground.visible = false; S.setSky(...sky2); J.scale.setScalar(.24); JD.gear.visible = JD.door.visible = false; S.sun.shadow.normalBias = .02; snap = true; }
+function useGround(id) { if (ground?.userData.id !== id) { if (ground) { scene.remove(ground); ground.free(); } ground = field(byId(id)); ground.userData.id = id; scene.add(ground); } mode = 'ground'; ground.visible = true; globe.visible = false; S.setSky(...ground.userData.sky); J.scale.setScalar(1); JD.gear.visible = true; S.sun.shadow.normalBias = .12; snap = true; }
+const cut = fn => { fold.classList.add('on'); after(.3, () => { fn(); after(.08, () => fold.classList.remove('on')); }); };
+let timers = []; const after = (t, fn) => timers.push({ t, fn });
+
+// ---------- people who board ----------
+let walkers = [], cast = []; loadPeople(['maya', 'leo', 'sam']).then(() => { cast = ['maya', 'leo', 'sam'].map(n => { const g = runner(n); g.visible = false; scene.add(g); return g; }); }, () => {}); warm().catch(() => {});
+function boardOne() { const g = cast.find(g => !walkers.some(w => w.g === g)); if (!g) return; g.visible = true; walkers.push({ g, t: 0 }); }
+const clearWalk = () => { walkers.forEach(w => { w.g.visible = false; }); walkers = []; };
+
+// ---------- interface ----------
+let state = 'title', s = null, T = null, opts = null, buf = '', duel = null, lim = 0;
+const idle = ['title', 'lesson', 'done', 'panel'], ui = makeUI({ accent: '#c2410c', song: SONGS.sky, playing: () => !idle.includes(state), onChar: type, onBack: () => { if (opts && buf) { buf = ''; drawOpts(); } }, onEnter: () => { if (state === 'quiz' && s.canSkip) quizEnd(null); },
+  onPause: on => { hold(on); on ? ui.menu(`<h2>Paused</h2><p>The plane is waiting for you, Captain.</p><button class="k-go" data-a="main">Keep flying</button><button class="k-go alt" data-a="end">End trip</button>`, { main: () => ui.pause(false), end: title }) : ui.close(); } });
+const voice = t => { if (snd.sfx) { speak(t, { onLength: d => duck(d) }); duck(t.length / 13); } }; let duckT = 0; const duck = d => { duckT = d; }; document.querySelector('.k-bar .sfx').addEventListener('click', () => { if (!snd.sfx) hush(); });
+const loose = () => s.stage < 2 || diff === 'easy', same = (a, b) => loose() ? a.toLowerCase() === b.toLowerCase() : a === b;
+const add = n => { s.score = Math.max(0, s.score + n); }, mid = () => [innerWidth / 2, innerHeight * .42];
+
+function type(c) {
+  if (!s) return; const L = snd.sfx;
+  if (T) { const ok = same(c, T.w[T.pos]); if (!ok) return miss(); s.ok++; T.pos++; if (L) sfx.key(T.pos / T.w.length); T.step?.(); if (T.pos >= T.w.length) { const t = T; T = null; if (L) sfx.good(1); t.cb(); } return; }
+  if (opts) { const n = buf + c, m = opts.filter(o => o.w.toLowerCase().startsWith(n.toLowerCase())); if (!m.length) return miss(); s.ok++; buf = n; sfx.key(n.length / m[0].w.length); drawOpts(); const d = m.find(o => o.w.length === n.length); if (d) { const p = opts; opts = null; buf = ''; sfx.good(1); d.cb(p); } }
+}
+function miss() { s.bad++; s.slip++; add(-5); s.fuel = Math.max(0, s.fuel - 3); sfx.bad(); ui.err(); shake = .25; }
+const ask = (w, cb, note = '', step) => { T = { w, pos: 0, cb, note, step }; };
+function drawOpts() { }
+
+// ---------- a trip ----------
+function start(from) {
+  hush(); ui.close(); ui.reset(); clear(); const f = from && !duel ? from : null; s = { stage: f ? f.stage : duel ? { easy: 0, normal: 1, hard: 2 }[diff] : 0, score: f?.score || 0, n: f?.n || 0, sn: 0, here: f?.here || pick(['egypt', 'italy', 'mexico', 'india', 'ghana', 'france']), been: f?.been || [], words: [], ok: 0, bad: 0, time: 0, slip: 0, fuel: 100, qs: f?.qs || 0, stageBeen: [], trips: 0, clock: 0 }; if (!s.been.includes(s.here)) s.been.push(s.here);
+  RV.forEach((r, i) => { r.cnt = f?.rv?.[i] ?? 0; r.at = pick(COUNTRIES).id; r.to = null; r.t = 0; }); if (peers) peers.forEach(p => { p.s = 0; }); openStage();
+}
+function openStage() { const D = DIFF[diff]; s.clock = duel ? lim : D.time[s.stage]; s.sn = 0; s.stageBeen = []; s.words = []; s.trips = 0; s.stageScore = s.score; s.last = false; state = 'count'; ui.hud(true); useGlobe(); aim(s.here); ui.big(duel ? 'Fly!' : `Stage ${s.stage + 1}`); sfx.tick(true); after(1.3, choose); }
+const left = () => COUNTRIES.filter(c => !s.been.includes(c.id));
+function choose() {
+  if (state === 'done') return; if (s.clock <= 0) return stageEnd(); s.slip = 0; s.fuel = 100; clearWalk(); $('fact').classList.add('hidden');
+  const L = left().map(c => ({ c, km: kmOf(byId(s.here).ll, c.ll) })).sort((a, b) => a.km - b.km); if (!L.length) return stageEnd(); const near = L.filter(x => x.km < 9400), P = near.length >= 3 ? near : L.slice(0, 3), set = P.length <= 3 ? P : [P[0], P[clamp(Math.floor(P.length / 2 + rnd(-1, 1)), 1, P.length - 2)], P[P.length - 1]];
+  const go = () => { state = 'choose'; if (mode !== 'globe') useGlobe(); const mid = V(); [s.here, s.here, ...set.map(x => x.c.id)].forEach(i => mid.add(U[i])); mid.normalize(); qT.copy(facing(mid, north(mid))); globe.paint({ ...Object.fromEntries(s.been.map(i => [byId(i).name, 'rgba(60,200,120,.38)'])), ...Object.fromEntries(set.map(x => [x.c.name, 'rgba(255,150,40,.5)'])) }); opts = set.map(x => ({ w: x.c.name, c: x.c, km: x.km, pts: 1000 + bonus(x.km), el: ui.label(), cb: all => { all.forEach(o => o.el.remove()); s.to = x.c.id; s.km = x.km; board(); } })); };
+  mode === 'globe' ? go() : cut(go);
+}
+const bonus = km => Math.min(300, Math.round(km / 300) * 10);
+function board() {
+  state = 'board'; s.trips++; cut(() => { useGround(s.here); J.position.set(0, 1.83, 0); J.rotation.set(0, 0, 0); JD.door.visible = true; const L = [...PREP[s.stage]].sort(() => Math.random() - .5), n = s.trips === 1 ? 2 : 1; let i = 0; const nx = () => { if (i < n) { boardOne(); ask(L[i++], () => { boardOne(); add(20); after(.25, nx); }, i === 1 ? `Get ready to fly to ${byId(s.to).name}` : ''); } else { after(.4, takeoff); } }; boardOne(); nx(); });
+}
+function takeoff() { state = 'takeoff'; JD.door.visible = false; s.v = 0; noise(1.6, .12, 300, 'lowpass', 0, 1400); ask(OFF[s.stage], () => { state = 'lift'; s.lift = 0; noise(2, .2, 900, 'lowpass', 0, 2600); after(1.7, () => cut(fly)); }, 'Type to speed up'); snap = true; }
+function fly() {
+  useGlobe(); state = 'fly'; const c = byId(s.to), L = c['s' + (s.stage + 1)].slice(), tot = L.join('').length; s.done = 0; s.p = s.pv = 0; s.a = U[s.here]; s.b = U[s.to]; s.fuel = 100; s.drain = 100 / (tot / (DIFF[diff].wpm * 5 / 60) + 6); if (line) { globe.remove(line); line.geometry.dispose(); } line = route(s.a, s.b); globe.add(line); globe.paint({ [c.name]: 'rgba(255,150,40,.5)' });
+  s.dest = ui.label('gold'); const at = s.trips > 1 && Math.random() < .7 ? 1 + Math.floor(Math.random() * (L.length - 1)) : -1; let i = 0;
+  const nx = () => { if (state !== 'fly') return; if (i === at && !s.stormy) { s.stormy = true; return storm(nx); } if (i >= L.length) { s.p = 1; state = 'near'; after(.7, () => { dropDest(); cut(landing); }); return; } const w = L[i++], d0 = s.done; ask(w, () => { s.done = d0 + w.length; add(w.length * 2); s.fuel = Math.min(100, s.fuel + 10); after(.12, nx); }, i === 1 ? `Flying to ${c.name}` : '', () => { s.p = (d0 + (T?.pos || 0)) / tot * .97; }); }; s.stormy = false; nx();
+}
+const dropDest = () => { s.dest?.remove(); s.dest = null; };
+function storm(back) { const w = pick(STORM[s.stage]), lim2 = DIFF[diff].storm + (s.stage === 2 ? 4 : s.stage); s.storm = { t: lim2, max: lim2, back }; cloud.visible = true; sfx.hurt(); ask(w, () => { s.storm = null; add(60); sfx.whoosh(); ui.pop('+60 Good flying!', ...mid()); after(.2, back); }, 'Storm ahead! Type this fast'); }
+function stormHit() { const b = s.storm.back; s.storm = null; T = null; s.fuel = Math.max(0, s.fuel - 18); add(-50); sfx.hurt(); shake = .9; ui.pop('−50 Bumpy!', ...mid(), '#ffd3d0'); after(.6, b); }
+function empty() { T = null; s.storm = null; state = 'near'; dropDest(); add(-150); sfx.lose(); ui.big('Out of fuel!'); ui.pop('−150', ...mid(), '#ffd3d0'); after(1.7, choose); }
+function landing() { useGround(s.to); state = 'land'; s.p = s.pv = 0; J.rotation.set(0, 0, 0); ask(DOWN[s.stage], () => { state = 'touch'; s.roll = 0; s.from = J.position.clone(); after(.75, () => { noise(.35, .3, 1800, 'bandpass'); puff(scene, V(-1.3, .4, J.position.z), 5, '#dfe5ea', .8); puff(scene, V(1.3, .4, J.position.z), 5, '#dfe5ea', .8); }); after(2.5, arrive); }, 'Bring the plane down', () => { s.p = T.pos / T.w.length; }); }
+function arrive() {
+  const c = byId(s.to); s.here = s.to; s.been.push(c.id); s.stageBeen.push(c.id); s.n++; s.sn++; const pts = 1000 + bonus(s.km) + (s.slip ? 0 : 100); add(pts); c.pics.forEach(p => { s.words.push(p); book.words[p[0]] = p[1]; }); book.seen[c.id] = (book.seen[c.id] || 0) + 1; keep();
+  sfx.win(); ui.pop(`+${pts}${s.slip ? '' : ' Perfect flight!'}`, ...mid()); confetti(scene, V(-6, 12, J.position.z - 16), 30, 9); $('fact').innerHTML = `<b>${esc(c.name)}</b><i>${esc(c.site)}</i>${esc(c.fact)}`; $('fact').classList.remove('hidden'); state = 'quiz'; snap = true; s.canSkip = false; after(.5, () => voice(c.fact));
+  after(1, () => { if (state !== 'quiz') return; s.canSkip = true; const mk = (w, r) => ({ w, cb: () => quizEnd(r) }); opts = [mk(c.q[1], true), mk(c.q[2], false)].sort(() => Math.random() - .5); opts.q = c.q[0]; });
+}
+function quizEnd(r) { opts = null; buf = ''; s.canSkip = false; state = 'after'; const a = byId(s.here).q[1]; if (r) { s.qs++; add(200); sfx.coin(); ui.pop('+200 Right!', ...mid()); } else if (r === false) { add(-50); sfx.bad(); ui.pop(`−50 It was "${a}"`, ...mid(), '#ffd3d0'); } after(r === null ? .1 : 1.1, choose); }
+
+// ---------- ends ----------
+function clear() { timers = []; T = null; opts?.forEach?.(o => o.el?.remove()); opts = null; buf = ''; if (s) { dropDest(); s.storm = null; } clearWalk(); $('fact').classList.add('hidden'); fold.classList.remove('on'); cloud.visible = false; if (line) { globe.remove(line); line = null; } }
+const board3 = () => [{ n: 'You', c: s.n, me: 1 }, ...RV.map(r => ({ n: r.n, c: r.cnt }))].sort((a, b) => b.c - a.c || (b.me || 0) - (a.me || 0));
+function stageEnd() {
+  if (duel) { state = 'done'; clear(); ui.word(null); sfx.win(); return; }
+  clear(); ui.word(null); const D = DIFF[diff], ok = s.sn >= D.need[s.stage] || !left().length, k = s.stage, last = ok && k === 2; state = 'lesson'; ui.hud(false); hush(); if (ok) { sfx.win(); if (!last) book.save = { stage: k + 1, score: s.score, n: s.n, here: s.here, been: s.been, qs: s.qs, rv: RV.map(r => r.cnt), diff }; else book.save = null; } else { sfx.lose(); } keep();
+  const seen = new Set(), W = [...s.words].sort(() => Math.random() - .5).filter(w => !seen.has(w[0]) && seen.add(w[0])).slice(0, 4), panel = () => last ? results() : stagePanel(ok);
+  if (!W.length) return panel(); teach({ title: ok ? `Stage ${k + 1} complete!` : 'Good try, Captain!', intro: ok ? TEACH.in[k] : TEACH.fail, outro: ok ? TEACH.out[k] : 'You can do it!', words: W, sound: () => snd.sfx, onVoice: on => duck(on ? 999 : 0), done: panel });
+}
+function stagePanel(ok) {
+  state = 'panel'; const k = s.stage, D = DIFF[diff], need = D.need[k];
+  ui.menu(`<h2>${ok ? `Stage ${k + 1} complete!` : `${s.sn} of ${need} countries`}</h2><p>${ok ? `Next you will type <b>${KIND[k + 1]}</b>. Visit ${D.need[k + 1]} countries to finish stage ${k + 2}.` : `You need ${need} ${need === 1 ? 'country' : 'countries'} to finish this stage. Trying again costs one fifth of your points.`}</p>${ui.res([['Countries', s.n], ['Score', s.score.toLocaleString()], ['Accuracy', accOf(s) + '%']])}<p>${board3().map(r => `${r.me ? '<b>You</b>' : r.n} ${r.c}`).join(' &nbsp;·&nbsp; ')}</p><button class="k-go" data-a="main">${ok ? `Start stage ${k + 2}` : 'Try again'}</button><button class="k-go alt" data-a="home">Menu</button>`,
+    { main: () => { ui.close(); ui.reset(); if (ok) s.stage++; else s.score = Math.round(s.score * .8); openStage(); }, home: title });
+}
+function results() {
+  state = 'panel'; const b = book.best[diff] || { n: 0, score: 0 }, nb = s.score > b.score; if (nb) book.best[diff] = { n: s.n, score: s.score }; keep(); const L = board3(), pl = L.findIndex(r => r.me) + 1, st = 1 + (accOf(s) >= 90) + (pl === 1);
+  ui.menu(`<h2>${pl === 1 ? 'You saw the most of the world!' : pl === 2 ? 'Second place!' : 'Third place!'}</h2><p>${'★'.repeat(st)}${'☆'.repeat(3 - st)} &nbsp; ${nb && b.score ? 'A new best score. ' : ''}You answered ${s.qs} passenger question${s.qs === 1 ? '' : 's'}.</p>${ui.res([['Countries', s.n], ['Score', s.score.toLocaleString()], ['Words a minute', wpmOf(s)], ['Accuracy', accOf(s) + '%'], ['Passport', `${Object.keys(book.seen).length}/${COUNTRIES.length}`], ['Words learned', Object.keys(book.words).length]])}<p>${L.map((r, i) => `${i + 1}. ${r.me ? '<b>You</b>' : r.n} ${r.c}`).join(' &nbsp; ')}</p><button class="k-go" data-a="main">Fly again</button><button class="k-go alt" data-a="pass">Passport</button><button class="k-go alt" data-a="home">Menu</button>`, { main: () => start(), pass: passport, home: title });
+  sfx.win();
+}
+function passport() {
+  hush(); const n = Object.keys(book.seen).length, W = Object.entries(book.words); ui.menu(`<h2>Your passport</h2><p>${n} of ${COUNTRIES.length} countries${n ? '. Click a stamp to hear its story again.' : '. Land in a country to get its stamp.'}</p><p id="story" aria-live="polite" style="min-height:1.5em;color:var(--ink)"></p><div class="pass">${COUNTRIES.map(c => book.seen[c.id] ? `<button class="got" data-a="c_${c.id}">${esc(c.name)}<small>${esc(c.site)}</small></button>` : `<button disabled>${esc(c.name)}</button>`).join('')}</div>${W.length ? `<p class="wd"><b>Words you have learned</b><br>${W.map(([w, p]) => `<span>${p} ${esc(w)}</span>`).join(' ')}</p>` : ''}<p style="font-size:14px">Saved on this device only.</p><button class="k-go" data-a="main">Back</button>`,
+    { main: () => { hush(); title(); }, ...Object.fromEntries(COUNTRIES.map(c => ['c_' + c.id, () => { $('story').textContent = c.fact; $('kMenu').scrollTop = 0; voice(c.fact); }])) });
+}
+function title() {
+  hush(); clear(); state = 'title'; s = null; ui.reset(); ui.hud(false); ui.word(null); useGlobe(); aim('egypt'); globe.paint(Object.fromEntries(Object.keys(book.seen).filter(byId).map(i => [byId(i).name, 'rgba(60,200,120,.4)']))); const n = Object.keys(book.seen).length, b = book.best[diff], sv = book.save?.diff === diff ? book.save : null;
+  ui.menu(`<h1>Captain <b>Type</b></h1><p>Fly your own plane from country to country. Whoever visits the most countries wins.${b ? ` Your best: <b>${b.n} countries</b>, ${b.score.toLocaleString()} points.` : ''}</p><div class="k-row"><span>Level</span>${ui.seg('diff', Object.entries(DIFF).map(([k, v]) => [k, v.n]), diff)}</div>${sv ? `<button class="k-go" data-a="main">Continue stage ${sv.stage + 1}</button><button class="k-go alt" data-a="fresh">New trip</button>` : '<button class="k-go" data-a="main">Start flying</button>'}<button class="k-go alt" data-a="live">Play together</button><button class="k-go alt" data-a="pass">Passport ${n}/${COUNTRIES.length}</button><dl class="k-how"><dt>Choose</dt><dd>Type a country's name to fly there. Far countries give more points.</dd><dt>Fly</dt><dd>Keep typing, or you run out of fuel. Wrong keys use fuel and cost 5 points.</dd><dt>Land</dt><dd>Hear about the country, then answer a passenger's question.</dd></dl><p style="font-size:12px;margin:10px 0 0">Voices by elevenlabs.io. Map by NASA and Natural Earth.</p>`,
+    { main: () => start(sv), fresh: () => start(), live: openLive, pass: passport, seg: (k, v) => { diff = v; store.set('captainDiff', v); title(); } }, true);
+}
+
+// ---------- every frame ----------
+const Q = new THREE.Quaternion(), qT = new THREE.Quaternion(), cp = V(0, 60, 60), cl = V(), cT = V(), lT = V(); let snap = true, shake = 0, clk = 0, peers = null;
+const cloud = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: '#5d6b7c', roughness: 1, transparent: true, opacity: .93, fog: false }); for (const [x, y, z, r] of [[0, 0, 0, 1.6], [1.7, -.2, .3, 1.2], [-1.7, -.1, -.2, 1.25], [.6, .8, 0, 1.1], [-.8, .7, .3, 1], [2.8, -.5, 0, .8], [-2.8, -.4, .1, .8]]) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 4), m), p = b.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .09 * Math.sin(p.getX(i) * 5) * Math.cos(p.getY(i) * 6 + p.getZ(i) * 4); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * .8, p.getZ(i) * k); } b.geometry.computeVertexNormals(); b.position.set(x, y, z); cloud.add(b); } cloud.visible = false; scene.add(cloud); }
+function aim(id) { const p = U[id]; qT.copy(facing(p, north(p))); s && (s.look = id); }
+const up = V(0, 1, 0), tmp = V(), tmp2 = V(), qa = new THREE.Quaternion();
+function tick(dt) {
+  if (ui.paused) dt = 0; clk += dt; stepFx(dt); for (const t of [...timers]) { t.t -= dt; if (t.t <= 0 && timers.includes(t)) { timers.splice(timers.indexOf(t), 1); t.fn(); } }
+  duckT = Math.max(0, duckT - dt); if (snd.mb && snd.music) snd.mb.gain.value = damp(snd.mb.gain.value, duckT > 0 ? .28 : 1, 5, dt || .016); globe.spin(dt); ground?.visible && ground.step(clk, dt); shake = Math.max(0, shake - dt * 1.6);
+  const play = s && !idle.includes(state), busy = play && (T || opts);
+  if (busy) { s.time += dt; if (duel || state !== 'quiz') s.clock -= dt; for (const [i, r] of RV.entries()) if (!duel) { r.t += dt / DIFF[diff].riv[i]; if (!r.to) { r.to = pick(COUNTRIES.filter(c => c.id !== r.at)).id; } if (r.t >= 1) { r.t = 0; r.at = r.to; r.to = null; r.cnt++; if (state === 'choose' || state === 'fly') ui.pop(`${r.n} landed in ${byId(r.at).name}`, innerWidth / 2, 150); } } }
+  if (play && s.clock <= 0) { s.clock = 0; if (duel) return stageEnd(); if (['choose', 'board'].includes(state)) return stageEnd(); if (!s.last && ['takeoff', 'fly', 'land'].includes(state)) { s.last = true; ui.big('Last flight!'); } }
+  if (state === 'fly' && T) { s.fuel -= s.drain * dt; if (s.fuel <= 0) { s.fuel = 0; empty(); } else if (s.storm) { s.storm.t -= dt; if (s.storm.t <= 0) stormHit(); } }
+  for (const r of RV) { r.g.visible = !!s && !duel && mode === 'globe' && !!r.to; if (r.g.visible) { const p = along(U[r.at], U[r.to], r.t), f = along(U[r.at], U[r.to], Math.min(1, r.t + .02)).sub(p); r.g.position.copy(p).multiplyScalar(R + 2.4); if (f.lengthSq() > 1e-8) r.g.quaternion.copy(qa.copy(facing(p, f)).invert()); } }
+  // the plane and the camera
+  if (mode === 'globe') {
+    const flying = ['fly', 'near'].includes(state) && s; J.visible = !!s; if (flying) { s.pv = damp(s.pv, s.p, 2.2, dt); const p = along(s.a, s.b, clamp(s.pv, 0, .999)), f = along(s.a, s.b, Math.min(1, s.pv + .004)).sub(p); if (f.lengthSq() > 1e-9) qT.copy(facing(p, f)); if (snap) Q.copy(qT); Q.slerp(qT, 1 - Math.exp(-6 * dt)); const st = s.storm; J.position.set(0, 7.4 + Math.sin(clk * 1.3) * .12, 0); J.rotation.set(Math.sin(clk * .9) * .02, 0, Math.sin(clk * .7) * .05 + (st ? Math.sin(clk * 22) * .06 : 0)); cT.set(0, 15.2, innerWidth < innerHeight ? 13 : 9); lT.set(0, 1.2, -9.5); cloud.visible = !!st; if (st) { const k = 1 - st.t / st.max; cloud.position.set(Math.sin(clk) * .3, lerp(4.5, 7.4, k), lerp(-17, -3, k)); cloud.scale.setScalar(.8); } }
+    else { cloud.visible = false; if (state === 'title') { qa.setFromAxisAngle(up, dt * .05); aim2(dt); } else { if (snap) Q.copy(qT); Q.slerp(qT, 1 - Math.exp(-4 * dt)); } if (s) { const h = U[s.here]; J.position.copy(h).multiplyScalar(R + 1.6).applyQuaternion(Q).add(globe.position); J.quaternion.copy(qa.copy(facing(h, north(h))).invert()).premultiply(Q); } J.scale.setScalar(.36); const nar = innerWidth < innerHeight; if (state === 'title') { cT.set(nar ? 0 : -34, 60, nar ? 170 : 122); lT.set(nar ? 0 : -34, -R + (nar ? 34 : 4), 0); } else { cT.set(0, nar ? 165 : 92, nar ? 70 : 52); lT.set(0, -22, -4); } }
+    if (flying) J.scale.setScalar(.24); globe.quaternion.copy(Q); S.focus(V(0, 6, 0));
+  } else if (s) {
+    J.visible = true; const nar = innerWidth < innerHeight; if (state === 'board' || state === 'count') { cT.set(nar ? -17 : -14.5, 4.6, nar ? 20 : 11.5); lT.set(-7, 4.6, -20); }
+    if (state === 'takeoff') { const k = T ? T.pos / T.w.length : 1; s.v = damp(s.v, 4 + k * 46, 1.4, dt); J.position.z -= s.v * dt * .62; J.position.x = 0; if (J.position.z < -330) J.position.z = 0, snap = true; J.rotation.x = 0; cT.set(9, 5.4, J.position.z + 21); lT.set(-7, 6.5, J.position.z - 40); }
+    if (state === 'lift') { s.lift += dt; s.v = damp(s.v, 74, 1.2, dt); J.position.z -= s.v * dt * .7; J.position.y = 1.83 + s.lift ** 2 * 7; J.rotation.x = damp(J.rotation.x, .3, 3, dt); if (s.lift > .8) JD.gear.visible = false; cT.set(9, 5.4 + s.lift * 3, J.position.z + 23); lT.set(-6, J.position.y + 4, J.position.z - 40); }
+    if (state === 'land') { s.pv = damp(s.pv, s.p, 2, dt); const k = s.pv + Math.min(.12, (s.apr = (s.apr || 0) + dt) * .01); J.position.set(Math.sin(clk) * .3, lerp(38, 12, k), lerp(235, 120, k)); J.rotation.set(.05, 0, Math.sin(clk * 1.1) * .04); cT.set(8, J.position.y + 5, J.position.z + 22); lT.set(-9, J.position.y - 3, J.position.z - 50); }
+    if (state === 'touch') { s.roll += dt; const a = clamp(s.roll / .8, 0, 1), z = s.from.z - 92 * (1 - (1 - clamp(s.roll / 2.6, 0, 1)) ** 2.2); J.position.set(lerp(s.from.x, 0, a), lerp(s.from.y, 1.83, 1 - (1 - a) ** 1.6), z); J.rotation.set(lerp(.09, 0, clamp(s.roll - .7, 0, 1)), 0, 0); cT.set(9, J.position.y + 4.4, z + 22); lT.set(-10, J.position.y + 6, z - 50); }
+    if (['quiz', 'after'].includes(state)) { const p = ground.userData.site.position, big = { southafrica: 1.6, japan: 1.7, china: 1.5, jordan: 1.35, newzealand: 1.7, usa: 1.35, brazil: 1.3, kenya: 1.25, peru: 1.3, canada: 1.5, france: 1.35, uk: 1.35, morocco: 1.35, ghana: .85, italy: .9 }[s.here] || 1, a = .55 + Math.sin(clk * .12) * .12; const hi = s.here === 'brazil' ? 26 : s.here === 'greece' ? 7 : 0; cT.set(p.x + Math.sin(a) * 62 * big, 13 * big + hi, p.z + Math.cos(a) * 62 * big); lT.set(p.x + (nar ? 0 : -4), 17 * big + hi * .8, p.z); if (!nar) lT.x -= 8; }
+    S.focus(V(cT.x - 14, 0, cT.z - 48));
+  }
+  if (snap) { cp.copy(cT); cl.copy(lT); snap = false; } else { const k = mode === 'globe' ? 4 : 6; for (const a of 'xyz') { cp[a] = damp(cp[a], cT[a], k, dt); cl[a] = damp(cl[a], lT[a], k, dt); } if (['takeoff', 'lift', 'land', 'touch'].includes(state)) { cp.z = cT.z; cl.z = lT.z; cp.y = cT.y; cl.y = lT.y; } } camera.position.copy(cp); if (shake > 0 && !calm) camera.position.add(tmp.set(rnd(-1, 1), rnd(-1, 1), 0).multiplyScalar(shake * .18)); camera.lookAt(cl);
+  for (const w of walkers) { w.t += dt; const k = w.t / 2.6, a = V(-13 - walkers.indexOf(w) * 1.2, 0, 1.5), b = V(-3, 0, -3.75), c = V(-1.1, 1.15, -3.75); if (k < 1) { w.g.position.lerpVectors(a, b, k); w.g.rotation.y = Math.atan2(b.x - a.x, b.z - a.z); pose(w.g, 'run', w.t * 8, dt, .5); } else if (k < 1.5) { w.g.position.lerpVectors(b, c, (k - 1) * 2); w.g.rotation.y = Math.PI / 2; pose(w.g, 'run', w.t * 8, dt, .5); } else w.g.visible = false; }
+  walkers = walkers.filter(w => w.g.visible); draw();
+}
+const spin = new THREE.Quaternion(); let ta = 0; function aim2(dt) { ta += dt * .07; const p = V(Math.cos(ta) * .95, .32, -Math.sin(ta) * .95).normalize(); Q.copy(facing(p, north(p))); Q.premultiply(spin.setFromAxisAngle(V(1, 0, 0), 1.05)); }
+const mm = t => `${Math.floor(Math.ceil(t) / 60)}:${String(Math.ceil(t) % 60).padStart(2, '0')}`;
+function draw() {
+  if (!s || idle.includes(state)) { placeLabels([], camera); return; }
+  const f = s.fuel, L = duel ? (peers || []) : RV; ui.stats([['Countries', duel ? s.n : `${s.sn}/${DIFF[diff].need[s.stage]}`], ...(duel ? [] : [['Time', `<span${s.clock < 15 ? ' class="x"' : ''}>${mm(s.clock)}</span>`]]), ['Score', s.score.toLocaleString()], ['Fuel', `<span class="fuel" role="img" aria-label="${Math.round(f / 10) * 10}%"><i style="width:${f.toFixed(0)}%;background:${f < 30 ? '#d42f4b' : f < 55 ? '#e8a21a' : '#12875a'}"></i></span>`], ...(duel ? [] : [['Total visited', `You ${s.n} · ${L.map(r => `${r.n} ${r.cnt}`).join(' · ')}`]])]);
+  const items = []; if (opts && state === 'choose') for (const o of opts) { const m = buf && o.w.toLowerCase().startsWith(buf.toLowerCase()); items.push({ el: o.el, pos: tmp.copy(U[o.c.id]).multiplyScalar(R + .5).applyQuaternion(globe.quaternion).add(globe.position).clone(), html: ui.spell(o.w, m ? buf.length : 0, !!m || !buf) + `<small>${o.km.toLocaleString()} km · ${o.pts.toLocaleString()} points</small>`, lock: m }); }
+  if (s.dest && mode === 'globe') items.push({ el: s.dest, pos: tmp2.copy(s.b).multiplyScalar(R + .8).applyQuaternion(globe.quaternion).add(globe.position).clone(), html: esc(byId(s.to).name), on: s.pv < .86 });
+  placeLabels(items, camera, innerWidth < 820 ? 190 : 96, state === 'choose' ? 105 : 205);
+  if (T) ui.word(T.w, T.pos, T.note); else if (opts?.q) { const e = $('kWord'); e.classList.remove('hidden'); const h = `<small style="font-size:18px;color:var(--ink);font-weight:700">A passenger asks: ${esc(opts.q)}</small><div class="ask">${opts.map(o => { const m = buf && o.w.startsWith(buf.toLowerCase()); return `<span class="o">${ui.spell(o.w, m ? buf.length : 0, !!m || !buf)}</span>`; }).join('')}</div><small>Type the answer, or press Enter to skip</small>`; if (e._h !== h) { e._h = h; e.innerHTML = h; } } else if (state === 'choose') { const e = $('kWord'), h = '<small style="font-size:19px;font-weight:700;color:var(--ink)">Where next, Captain? Type a country.</small>'; e.classList.remove('hidden'); if (e._h !== h) { e._h = h; e.innerHTML = h; } } else ui.word(null);
+}
+live({ title: 'Captain Type', goal: 3000, times: [120, 180, 240, 300], levels: Object.entries(DIFF).map(([k, v]) => [k, v.n]),
+  start: o => { diff = o.level; lim = o.secs; duel = true; peers = o.players.map(p => ({ id: p.i, n: p.name, s: 0 })); start(); }, stop: () => { duel = null; peers = null; diff = store.get('captainDiff', 'easy'); title(); },
+  score: () => ({ s: s?.score || 0, p: clamp((s?.n || 0) / 10, 0, 1), d: state === 'done' }), peers: () => {} });
+title(); $('wait').remove(); S.run(tick); debug({ tick, type, start, title, stageEnd, results, get: () => ({ state, s, T, opts, buf, RV, mode, book }), set: o => { if (o.diff) diff = o.diff; if ('clock' in o) s.clock = o.clock; if ('stage' in o) s.stage = o.stage; if (o.to) s.force = o.to; } });
+</script>
+</body>
+</html>

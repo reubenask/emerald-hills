@@ -178,6 +178,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { body, loft, std as bstd } from './typing-body.js';
+import { speak, hush, hold } from './typing-voice.js';
 import { loadPeople, actor } from './typing-people.js';
 const gotPeople = loadPeople(['fight-ninja', 'fight-monk', 'fight-lord'], ['m1', 'm2']);
 import { live, openLive, LIVE } from './typing-live.js';
@@ -285,7 +286,10 @@ const SFX = {
   select: () => tone(660, 990, .08, 'square', .05),
 };
 function say(text) {
-  if (!sfxOn || !window.speechSynthesis) return;
+  if (sfxOn) speak(text, { fallback: () => robotSay(text) });
+}
+function robotSay(text) {
+  if (!window.speechSynthesis) return;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -1015,7 +1019,7 @@ function renderScreen() {
   if (state === 'title') {
     h = `<div class="center"><div class="logo1 stroke">TYPE</div><div class="logo2">KOMBAT</div>
       <div class="howto">Type words to <b>attack</b> · Faster typing = <b>harder hits</b><br>No mistakes = <b>combos</b> · Red word? Type it to <b>block!</b></div>
-      <div class="prompt stroke">PRESS ENTER</div>${best ? `<div class="muted">Best score ${best}</div>` : ''}</div>`;
+      <div class="prompt stroke">PRESS ENTER</div>${best ? `<div class="muted">Best score ${best}</div>` : ''}<div style="font-size:13px;margin-top:.7em;color:#17324d">Voices by elevenlabs.io</div></div>`;
   } else if (state === 'select') {
     const d = ROSTER[sel];
     h = `<div class="selTitle stroke">CHOOSE YOUR FIGHTER</div>
@@ -1054,7 +1058,7 @@ function onEnter() {
 }
 function togglePause() {
   if (!['intro', 'fight', 'finish'].includes(state)) return;
-  paused = !paused;
+  paused = !paused; hold(paused);
   pauseBtn.textContent = paused ? 'RESUME' : 'PAUSE';
   if (musicGain) musicGain.gain.value = musicOn && !paused ? 1 : 0;
   renderScreen();
@@ -1106,7 +1110,7 @@ musicBtn.addEventListener('click', () => {
 });
 sfxBtn.addEventListener('click', () => {
   sfxOn = !sfxOn; sfxBtn.textContent = 'SFX: ' + (sfxOn ? 'ON' : 'OFF');
-  if (!sfxOn && window.speechSynthesis) speechSynthesis.cancel();
+  if (!sfxOn) { hush(); window.speechSynthesis?.cancel(); }
   kb.focus({ preventScroll: true });
 });
 pauseBtn.addEventListener('click', () => { togglePause(); kb.focus({ preventScroll: true }); });
